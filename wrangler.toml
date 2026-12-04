@@ -16,10 +16,10 @@ not_found_handling = "none"
 [vars]
 NODE_ENV = "production"
 
-# Speicher für die Login-Sperre. Die id kommt von: npx wrangler kv namespace create LOGIN_LIMITS
-# [[kv_namespaces]]
-# binding = "LOGIN_LIMITS"
-# id = "..."
+# Speicher für die Login-Sperre (angelegt mit: npx wrangler kv namespace create LOGIN_LIMITS)
+[[kv_namespaces]]
+binding = "LOGIN_LIMITS"
+id = "a296f655ec68420499d40bc634a3b0de"
 
 [observability]
 enabled = true
