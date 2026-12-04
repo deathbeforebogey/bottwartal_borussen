@@ -1,8 +1,8 @@
-const fs = require("node:fs/promises");
-const http = require("node:http");
+// Die eigentliche Website-Logik, unabhängig vom Hoster.
+// server.js startet sie als Node-Server (lokal, Render), worker.js auf Cloudflare Workers.
+// Plattformabhängig sind nur das Lesen der öffentlichen Dateien und der Speicher für
+// die Login-Sperre; beides kommt über configure().
 const path = require("node:path");
-const { URL } = require("node:url");
-const { loadEnvFile } = require("./utils/env");
 const {
   createSupabaseAdminClient,
   createSupabaseClient,
@@ -11,10 +11,16 @@ const {
 } = require("./utils/supabase-node");
 const { log } = require("./utils/log");
 
-loadEnvFile();
+const platform = {
+  // Liest eine öffentliche Datei ("/index.html") und wirft einen Fehler, wenn es sie nicht gibt.
+  readPublicFile: async () => {
+    throw new Error("readPublicFile ist nicht konfiguriert.");
+  },
+  limiterStore: null,
+};
 
-const ROOT = __dirname;
-const PORT = Number(process.env.PORT || 3000);
+const configure = (options) => Object.assign(platform, options);
+
 const ACCESS_COOKIE = "bwb_sb_access";
 const REFRESH_COOKIE = "bwb_sb_refresh";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -160,49 +166,64 @@ const getClientIp = (request) =>
 // Für Logs: "max.mustermann@web.de" -> "ma***@web.de"
 const maskEmail = (email = "") => String(email).replace(/^(.{0,2})[^@]*@/, "$1***@");
 
-// Zählt Fehlversuche je Schlüssel in einem Zeitfenster (Schutz gegen Passwort-Raten).
-const createLimiter = (maxFailures, windowMs = 15 * 60 * 1000) => {
+// Speicher für die Login-Sperre im Arbeitsspeicher. Auf Cloudflare Workers gibt es
+// mehrere, kurzlebige Instanzen; dort ersetzt worker.js ihn durch Workers KV.
+const createMemoryStore = () => {
   const entries = new Map();
 
-  const current = (key) => {
-    const entry = entries.get(key);
-
-    if (entry && Date.now() - entry.firstAt > windowMs) {
-      entries.delete(key);
-      return null;
-    }
-
-    return entry || null;
-  };
-
   return {
-    isBlocked: (key) => (current(key)?.count || 0) >= maxFailures,
-    fail: (key) => {
+    get: async (key) => entries.get(key) || null,
+    set: async (key, value) => {
       // Alte Einträge gelegentlich aufräumen, damit die Liste nicht wächst.
       if (entries.size > 5000) {
-        entries.forEach((value, mapKey) => {
-          if (Date.now() - value.firstAt > windowMs) entries.delete(mapKey);
+        const now = Date.now();
+        entries.forEach((entry, mapKey) => {
+          if (now > entry.expiresAt) entries.delete(mapKey);
         });
       }
 
-      const entry = current(key);
-
-      if (entry) {
-        entry.count += 1;
-      } else {
-        entries.set(key, { count: 1, firstAt: Date.now() });
-      }
+      entries.set(key, value);
     },
-    clear: (key) => entries.delete(key),
+    delete: async (key) => {
+      entries.delete(key);
+    },
+  };
+};
+
+// Zählt Fehlversuche je Schlüssel in einem Zeitfenster (Schutz gegen Passwort-Raten).
+const createLimiter = (name, maxFailures, windowMs = 15 * 60 * 1000) => {
+  const store = () => (platform.limiterStore ||= createMemoryStore());
+  const storeKey = (key) => `limit:${name}:${key}`;
+
+  const current = async (key) => {
+    const entry = await store().get(storeKey(key));
+
+    if (!entry || Date.now() > entry.expiresAt) {
+      return null;
+    }
+
+    return entry;
+  };
+
+  return {
+    isBlocked: async (key) => ((await current(key))?.count || 0) >= maxFailures,
+    fail: async (key) => {
+      const entry = await current(key);
+      const next = entry
+        ? { count: entry.count + 1, expiresAt: entry.expiresAt }
+        : { count: 1, expiresAt: Date.now() + windowMs };
+      await store().set(storeKey(key), next, next.expiresAt);
+    },
+    clear: (key) => store().delete(storeKey(key)),
   };
 };
 
 // Login: 10 Fehlversuche je IP+Konto, 30 je IP (viele Konten durchprobieren),
 // 20 je Konto (verteilte Angriffe über viele IPs) in 15 Minuten.
-const loginByIpAndEmail = createLimiter(10);
-const loginByIp = createLimiter(30);
-const loginByEmail = createLimiter(20);
-const passwordChangeByUser = createLimiter(5);
+const loginByIpAndEmail = createLimiter("login-ip-email", 10);
+const loginByIp = createLimiter("login-ip", 30);
+const loginByEmail = createLimiter("login-email", 20);
+const passwordChangeByUser = createLimiter("password", 5);
 
 const PASSWORD_MIN_LENGTH = 10;
 const PASSWORD_MAX_LENGTH = 72;
@@ -1186,7 +1207,13 @@ const handleApi = async (request, response, pathname) => {
       return true;
     }
 
-    if (loginByIpAndEmail.isBlocked(limitKey) || loginByIp.isBlocked(ip) || loginByEmail.isBlocked(email)) {
+    const blocked = await Promise.all([
+      loginByIpAndEmail.isBlocked(limitKey),
+      loginByIp.isBlocked(ip),
+      loginByEmail.isBlocked(email),
+    ]);
+
+    if (blocked.some(Boolean)) {
       log("warn", "Login gesperrt (zu viele Fehlversuche)", { email: maskEmail(email), ip });
       sendJson(response, 429, {
         error: "Zu viele Fehlversuche. Bitte warte 15 Minuten und versuche es dann erneut.",
@@ -1213,15 +1240,13 @@ const handleApi = async (request, response, pathname) => {
     }
 
     if (error || !data.session) {
-      loginByIpAndEmail.fail(limitKey);
-      loginByIp.fail(ip);
-      loginByEmail.fail(email);
+      await Promise.all([loginByIpAndEmail.fail(limitKey), loginByIp.fail(ip), loginByEmail.fail(email)]);
       log("warn", "Login abgelehnt", { email: maskEmail(email), ip, reason: error?.message });
       sendJson(response, 401, { error: "E-Mail oder Passwort ist falsch." });
       return true;
     }
 
-    loginByIpAndEmail.clear(limitKey);
+    await loginByIpAndEmail.clear(limitKey);
     setAuthCookies(response, data.session);
     log("info", "Login erfolgreich", { user: data.user.id.slice(0, 8) });
     sendJson(response, 200, { authenticated: true });
@@ -1446,7 +1471,7 @@ const handleApi = async (request, response, pathname) => {
 
     const userKey = auth.user.id;
 
-    if (passwordChangeByUser.isBlocked(userKey)) {
+    if (await passwordChangeByUser.isBlocked(userKey)) {
       sendJson(response, 429, { error: "Zu viele Versuche. Bitte warte 15 Minuten." });
       return true;
     }
@@ -1478,7 +1503,7 @@ const handleApi = async (request, response, pathname) => {
     }
 
     if (verifyError) {
-      passwordChangeByUser.fail(userKey);
+      await passwordChangeByUser.fail(userKey);
       sendJson(response, 400, { error: "Das aktuelle Passwort stimmt nicht." });
       return true;
     }
@@ -1498,7 +1523,7 @@ const handleApi = async (request, response, pathname) => {
       log("warn", "Andere Sitzungen konnten nicht beendet werden", { error: signOutError.message });
     }
 
-    passwordChangeByUser.clear(userKey);
+    await passwordChangeByUser.clear(userKey);
     log("info", "Passwort geändert", { user: auth.user.id.slice(0, 8) });
     sendJson(response, 200, { ok: true });
     return true;
@@ -1546,9 +1571,7 @@ const serveStatic = async (request, response, pathname) => {
     return;
   }
 
-  const absolutePath = path.join(ROOT, requestedPath);
-
-  if (!isPublicPath(requestedPath) || !absolutePath.startsWith(ROOT + path.sep)) {
+  if (!isPublicPath(requestedPath) || requestedPath.includes("..")) {
     await sendNotFound(response);
     return;
   }
@@ -1557,7 +1580,7 @@ const serveStatic = async (request, response, pathname) => {
     const { user } = await getSupabaseForRequest(request, response);
 
     if (user && (requestedPath === "/members.html" || isAdminUser(user))) {
-      const file = await fs.readFile(absolutePath);
+      const file = await platform.readPublicFile(requestedPath);
       send(response, 200, file, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       return;
     }
@@ -1567,8 +1590,8 @@ const serveStatic = async (request, response, pathname) => {
   }
 
   try {
-    const file = await fs.readFile(absolutePath);
-    const extension = path.extname(absolutePath);
+    const file = await platform.readPublicFile(requestedPath);
+    const extension = path.posix.extname(requestedPath);
     const contentType = mimeTypes[extension] || "application/octet-stream";
     // Schriften und Bilder ändern sich praktisch nie; HTML, CSS und JS immer neu prüfen.
     const cacheControl = [".woff2", ".jpeg", ".jpg", ".png", ".svg", ".ico"].includes(extension)
@@ -1582,7 +1605,7 @@ const serveStatic = async (request, response, pathname) => {
 
 const sendNotFound = async (response) => {
   try {
-    const page = await fs.readFile(path.join(ROOT, "404.html"));
+    const page = await platform.readPublicFile("/404.html");
     send(response, 404, page, { "Content-Type": "text/html; charset=utf-8" });
   } catch (error) {
     send(response, 404, "Not found", { "Content-Type": "text/plain; charset=utf-8" });
@@ -1591,22 +1614,11 @@ const sendNotFound = async (response) => {
 
 const isPageOrApi = (pathname) => pathname.startsWith("/api/") || pathname === "/" || pathname.endsWith(".html");
 
-const server = http.createServer(async (request, response) => {
+// Bearbeitet eine Anfrage im Node-Stil (request/response). Unter Node kommen die echten
+// Objekte von node:http, auf Cloudflare baut worker.js gleichwertige Hüllen.
+const handleRequest = async (request, response) => {
   const startedAt = Date.now();
   const { pathname } = new URL(request.url, `http://${request.headers.host}`);
-
-  // Ein Log-Eintrag pro Seiten- und API-Aufruf; CSS, JS und Bilder nur bei Fehlern.
-  response.on("finish", () => {
-    if (!isPageOrApi(pathname) && response.statusCode < 400) {
-      return;
-    }
-
-    log(response.statusCode >= 500 ? "error" : "info", `${request.method} ${pathname}`, {
-      status: response.statusCode,
-      ms: Date.now() - startedAt,
-      user: response.userId?.slice(0, 8),
-    });
-  });
 
   try {
     if (pathname.startsWith("/api/") && request.method !== "GET" && !isSameOrigin(request)) {
@@ -1639,12 +1651,20 @@ const server = http.createServer(async (request, response) => {
     } else {
       send(response, status, message, { "Content-Type": "text/plain; charset=utf-8" });
     }
+  } finally {
+    // Ein Log-Eintrag pro Seiten- und API-Aufruf; CSS, JS und Bilder nur bei Fehlern.
+    if (isPageOrApi(pathname) || response.statusCode >= 400) {
+      log(response.statusCode >= 500 ? "error" : "info", `${request.method} ${pathname}`, {
+        status: response.statusCode,
+        ms: Date.now() - startedAt,
+        user: response.userId?.slice(0, 8),
+      });
+    }
   }
-});
+};
 
-server.listen(PORT, () => {
-  log("info", `Bottwartal Borussen läuft auf http://127.0.0.1:${PORT}`);
-
+// Beim Start einmal melden, wenn Zugangsdaten fehlen.
+const checkConfig = () => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     log("error", "Supabase URL oder Publishable Key fehlt. Login und Mitgliederbereich funktionieren nicht.");
   }
@@ -1652,4 +1672,6 @@ server.listen(PORT, () => {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     log("warn", "SUPABASE_SERVICE_ROLE_KEY fehlt. Der Adminbereich funktioniert nicht.");
   }
-});
+};
+
+module.exports = { configure, handleRequest, checkConfig, PUBLIC_FILES, PUBLIC_DIRS };

@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node server.js",
     "make-first-user-admin": "node scripts/make-first-user-admin.js",
-    "check": "node scripts/check-setup.js"
+    "check": "node scripts/check-setup.js",
+    "cf:build": "node scripts/build-cloudflare.js",
+    "cf:dev": "npm run cf:build && wrangler dev",
+    "cf:deploy": "npm run cf:build && wrangler deploy"
   },
   "engines": {
     "node": ">=20"
@@ -14,5 +17,8 @@
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
   }
 }

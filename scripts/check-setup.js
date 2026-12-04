@@ -17,8 +17,11 @@ const { createSupabaseAdminClient, createSupabaseClient } = require("../utils/su
 loadEnvFile();
 
 const ROOT = path.join(__dirname, "..");
+// Mit CHECK_BASE_URL (z. B. http://localhost:8787 von "npm run cf:dev") wird ein bereits
+// laufender Server geprüft, statt server.js selbst zu starten.
+const EXTERNAL_BASE_URL = (process.env.CHECK_BASE_URL || "").replace(/\/$/, "");
 const PORT = 3900 + Math.floor(Math.random() * 90);
-const BASE_URL = `http://127.0.0.1:${PORT}`;
+const BASE_URL = EXTERNAL_BASE_URL || `http://127.0.0.1:${PORT}`;
 const TABLES = ["member_events", "site_content", "articles", "site_sections", "event_rsvps", "admin_audit_log", "profiles"];
 
 let failures = 0;
@@ -158,8 +161,12 @@ const runEndToEnd = async (admin) => {
   let server;
 
   try {
-    server = await startServer();
-    ok(`Server gestartet (Port ${PORT})`);
+    if (EXTERNAL_BASE_URL) {
+      ok(`Prüfe laufenden Server ${EXTERNAL_BASE_URL}`);
+    } else {
+      server = await startServer();
+      ok(`Server gestartet (Port ${PORT})`);
+    }
 
     const health = await createBrowser()("/api/health");
     check(health.status === 200 && health.data.ok, "Health-Check meldet Datenbank erreichbar", JSON.stringify(health.data));
@@ -285,9 +292,12 @@ const runEndToEnd = async (admin) => {
     const afterLogout = await memberBrowser("/api/session");
     check(logout.status === 200 && !afterLogout.data.authenticated, "Logout funktioniert");
 
-    const logLines = server.output.join("");
-    check(/INFO POST \/api\/login status=200/.test(logLines), "Server schreibt Logs");
-    check(!logLines.includes(password), "Passwörter erscheinen nicht im Log");
+    // Die Logs eines fremden Servers sind hier nicht sichtbar.
+    if (server) {
+      const logLines = server.output.join("");
+      check(/INFO POST \/api\/login status=200/.test(logLines), "Server schreibt Logs");
+      check(!logLines.includes(password), "Passwörter erscheinen nicht im Log");
+    }
   } catch (error) {
     fail("Durchlauf abgebrochen", error.message);
   } finally {
