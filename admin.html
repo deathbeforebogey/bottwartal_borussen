@@ -32,6 +32,11 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="15" rx="2" /><path d="M3.75 9.75h16.5M8.25 3v4.5M15.75 3v4.5" /></svg>
           <span>Termine</span>
         </a>
+        <a href="#anfragen">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 6.75A2.25 2.25 0 0 1 6 4.5h12a2.25 2.25 0 0 1 2.25 2.25v10.5A2.25 2.25 0 0 1 18 19.5H6a2.25 2.25 0 0 1-2.25-2.25V6.75Z" /><path d="m4.5 6.75 7.5 6 7.5-6" /></svg>
+          <span>Anfragen</span>
+          <b class="tab-count" data-requests-count hidden></b>
+        </a>
         <a href="#mitglieder">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.25" r="3.25" /><path d="M3 19.5c.6-3 3-4.75 6-4.75s5.4 1.75 6 4.75" /><path d="M15.75 5.25a3.25 3.25 0 0 1 0 6M18 14.9c1.6.6 2.7 2 3 4.6" /></svg>
           <span>Mitglieder</span>
@@ -124,23 +129,36 @@
         <div class="admin-list" data-events-list></div>
       </section>
 
+      <section class="admin-section" id="anfragen">
+        <div>
+          <h2>Anfragen</h2>
+          <p>
+            Anträge von der Startseite. „Freischalten“ legt das Konto an und erzeugt einen Einladungslink,
+            den du per WhatsApp oder Mail weitergibst. Unbearbeitete Anträge werden nach 90 Tagen gelöscht.
+          </p>
+        </div>
+        <div class="admin-list" data-requests-list></div>
+      </section>
+
       <section class="admin-section" id="mitglieder">
         <div>
           <h2>Mitglieder</h2>
-          <p>Konten anlegen, Rollen ändern, Passwort zurücksetzen oder löschen.</p>
+          <p>
+            Jemanden direkt einladen, Rollen ändern oder löschen. Passwort vergessen? „Link“ erzeugt einen
+            Link, mit dem das Mitglied selbst ein neues Passwort festlegt.
+          </p>
         </div>
         <form class="admin-form" data-user-form>
           <input type="hidden" name="id" />
           <label>E-Mail<input name="email" type="email" required /></label>
           <label>Anzeigename<input name="displayName" /></label>
-          <label>Neues Passwort<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" placeholder="mind. 10 Zeichen" /></label>
           <label>Rolle
             <select name="role">
               <option value="member">Mitglied</option>
               <option value="admin">Admin</option>
             </select>
           </label>
-          <button class="button button-yellow" type="submit">Mitglied speichern</button>
+          <button class="button button-yellow" type="submit" data-user-submit>Einladen</button>
           <button class="button button-ghost-dark" type="button" data-user-reset>Neu</button>
         </form>
         <div class="admin-list" data-users-list></div>
@@ -156,6 +174,21 @@
     </main>
 
     <div class="toast" data-toast role="status" aria-live="polite"></div>
+
+    <dialog class="invite-dialog" data-invite-dialog aria-labelledby="invite-title">
+      <h2 id="invite-title" data-invite-title>Einladungslink</h2>
+      <p data-invite-text></p>
+      <label class="invite-message">
+        Nachricht zum Weiterschicken
+        <textarea rows="6" readonly data-invite-message></textarea>
+      </label>
+      <div class="invite-actions">
+        <button class="button button-yellow" type="button" data-invite-copy>Nachricht kopieren</button>
+        <a class="button button-ghost-dark" data-invite-whatsapp target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a class="button button-ghost-dark" data-invite-mail>E-Mail</a>
+        <button class="button button-ghost-dark" type="button" data-invite-close>Fertig</button>
+      </div>
+    </dialog>
 
     <script src="/admin.js" defer></script>
   </body>

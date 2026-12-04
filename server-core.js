@@ -2,6 +2,7 @@
 // server.js startet sie als Node-Server (lokal, Render), worker.js auf Cloudflare Workers.
 // Plattformabhängig sind nur das Lesen der öffentlichen Dateien und der Speicher für
 // die Login-Sperre; beides kommt über configure().
+const crypto = require("node:crypto");
 const path = require("node:path");
 const {
   createSupabaseAdminClient,
@@ -344,6 +345,7 @@ const AUDIT_RESOURCES = {
   articles: "Artikel",
   events: "Termin",
   users: "Mitglied",
+  requests: "Mitgliedsantrag",
 };
 const AUDIT_ACTIONS = { POST: "angelegt", PUT: "geändert", DELETE: "gelöscht" };
 
@@ -361,7 +363,7 @@ const writeAuditLog = async ({ admin, user }, request, response, pathname) => {
   const entry = {
     actor_id: user.id,
     actor_email: user.email,
-    action: AUDIT_ACTIONS[request.method] || request.method,
+    action: response.auditAction || AUDIT_ACTIONS[request.method] || request.method,
     target_type: AUDIT_RESOURCES[resource] || resource,
     target_id: targetId || response.auditTargetId || null,
     target_label:
@@ -423,8 +425,204 @@ const validateSectionBody = (body) => {
   }
 };
 
+// --- Mitgliedsanträge und Einladungslinks ----------------------------------------
+//
+// Interessenten stellen auf der Startseite einen Antrag. Ein Admin schaltet ihn frei;
+// dabei entsteht ein Konto ohne bekanntes Passwort und ein Einladungslink, den der Admin
+// z. B. per WhatsApp weitergibt. Über den Link legt das Mitglied sein Passwort selbst fest.
+// Derselbe Mechanismus dient zum Zurücksetzen vergessener Passwörter.
+//
+// In der Datenbank steht nur ein SHA-256-Hash des Links; wer die Tabelle liest, kann
+// damit kein Konto übernehmen.
+
+const LINK_LIFETIME_MS = { invite: 14 * 24 * 60 * 60 * 1000, reset: 3 * 24 * 60 * 60 * 1000 };
+const REQUEST_RETENTION_DAYS = 90;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const hashToken = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+
+// Erzeugt einen neuen Link; ältere Links desselben Kontos werden dabei ungültig.
+const createAccountLink = async (admin, userId, purpose) => {
+  const token = crypto.randomBytes(32).toString("base64url");
+  await admin.from("account_links").delete().eq("user_id", userId);
+  const { error } = await admin.from("account_links").insert({
+    token_hash: hashToken(token),
+    user_id: userId,
+    purpose,
+    expires_at: new Date(Date.now() + LINK_LIFETIME_MS[purpose]).toISOString(),
+  });
+
+  if (error) throw error;
+
+  // Der Token steht hinter dem #: so landet er nie in Server- oder Proxy-Logs.
+  return { path: `/willkommen.html#${token}`, purpose, expiresAt: Date.now() + LINK_LIFETIME_MS[purpose] };
+};
+
+// Konten von Freigeschalteten bekommen ein zufälliges Passwort, das niemand kennt.
+const randomPassword = () => crypto.randomBytes(36).toString("base64url").slice(0, 48);
+
+const isEmailTaken = (error) =>
+  error?.code === "email_exists" || /already (been )?registered/i.test(error?.message || "");
+
+const getSiteOrigin = (request) => {
+  const proto = IS_PRODUCTION ? "https" : "http";
+  return `${proto}://${request.headers.host}`;
+};
+
+// Benachrichtigung per Resend (https://resend.com). Ohne RESEND_API_KEY und NOTIFY_EMAIL
+// passiert nichts; der Antrag ist trotzdem im Adminbereich sichtbar.
+const sendNotification = async ({ subject, text, replyTo, skip = false }) => {
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.NOTIFY_EMAIL;
+
+  if (skip || !apiKey || !to) return;
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: AbortSignal.timeout(8000),
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: process.env.NOTIFY_FROM || "Bottwartal Borussen <onboarding@resend.dev>",
+        to: to.split(",").map((address) => address.trim()).filter(Boolean),
+        subject,
+        text,
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      }),
+    });
+
+    if (!response.ok) {
+      log("error", "Benachrichtigung nicht versendet", { status: response.status, error: (await response.text()).slice(0, 300) });
+    }
+  } catch (error) {
+    log("error", "Benachrichtigung nicht versendet", { error: error.message });
+  }
+};
+
+// Höchstens 5 Anträge je IP und Stunde.
+const joinRequestsByIp = createLimiter("join-ip", 5, 60 * 60 * 1000);
+
+const getRequestId = (pathname, suffix = "") => {
+  const match = pathname.match(new RegExp(`^/api/admin/requests/([^/]+)${suffix}$`));
+
+  if (!match || !UUID_PATTERN.test(match[1])) {
+    throw httpError(400, "Ungültige ID.");
+  }
+
+  return match[1];
+};
+
 const routeAdminRequest = async (request, response, pathname, adminAuth) => {
   const { admin, user: currentUser } = adminAuth;
+
+  if (pathname === "/api/admin/requests" && request.method === "GET") {
+    // Alte, liegengebliebene Anträge automatisch löschen (Datensparsamkeit).
+    const cutoff = new Date(Date.now() - REQUEST_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    await admin.from("membership_requests").delete().lt("created_at", cutoff);
+
+    const { data, error } = await admin
+      .from("membership_requests")
+      .select("id, name, email, message, created_at")
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      sendServerError(response, error);
+      return true;
+    }
+
+    sendJson(response, 200, data);
+    return true;
+  }
+
+  if (/^\/api\/admin\/requests\/[^/]+\/approve$/.test(pathname) && request.method === "POST") {
+    const id = getRequestId(pathname, "/approve");
+    const { data: joinRequest, error: loadError } = await admin
+      .from("membership_requests")
+      .select("id, name, email")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (loadError) {
+      sendServerError(response, loadError);
+      return true;
+    }
+
+    if (!joinRequest) {
+      sendJson(response, 404, { error: "Antrag nicht gefunden. Vielleicht hat ihn schon jemand bearbeitet." });
+      return true;
+    }
+
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email: joinRequest.email,
+      password: randomPassword(),
+      email_confirm: true,
+      user_metadata: { display_name: cleanDisplayName(joinRequest.name) || joinRequest.email },
+      app_metadata: { role: "member" },
+    });
+
+    if (isEmailTaken(createError)) {
+      sendJson(response, 409, {
+        error: "Für diese E-Mail gibt es schon ein Konto. Lehne den Antrag ab und schick bei Bedarf unter „Mitglieder“ einen neuen Link.",
+      });
+      return true;
+    }
+
+    if (createError) {
+      sendServerError(response, createError);
+      return true;
+    }
+
+    const link = await createAccountLink(admin, created.user.id, "invite");
+    await admin.from("membership_requests").delete().eq("id", id);
+
+    response.auditAction = "freigeschaltet";
+    response.auditLabel = joinRequest.email;
+    sendJson(response, 201, { ...link, name: joinRequest.name, email: joinRequest.email });
+    return true;
+  }
+
+  if (pathname.startsWith("/api/admin/requests/") && request.method === "DELETE") {
+    const id = getRequestId(pathname);
+    const { data: deleted, error } = await admin.from("membership_requests").delete().eq("id", id).select("email");
+
+    if (error) {
+      sendServerError(response, error);
+      return true;
+    }
+
+    response.auditAction = "abgelehnt";
+    response.auditLabel = deleted?.[0]?.email;
+    sendJson(response, 200, { ok: true });
+    return true;
+  }
+
+  // Neuer Einladungs- bzw. Zurücksetzen-Link für ein bestehendes Konto.
+  if (/^\/api\/admin\/users\/[^/]+\/link$/.test(pathname) && request.method === "POST") {
+    const id = pathname.split("/")[4];
+
+    if (!UUID_PATTERN.test(id)) {
+      throw httpError(400, "Ungültige ID.");
+    }
+
+    const { data: userData, error: userError } = await admin.auth.admin.getUserById(id);
+
+    if (userError || !userData.user) {
+      sendJson(response, 404, { error: "Mitglied nicht gefunden." });
+      return true;
+    }
+
+    const purpose = userData.user.last_sign_in_at ? "reset" : "invite";
+    const link = await createAccountLink(admin, id, purpose);
+
+    response.auditAction = purpose === "invite" ? "eingeladen" : "Link zum Zurücksetzen erstellt";
+    response.auditLabel = userData.user.email;
+    sendJson(response, 201, {
+      ...link,
+      name: userData.user.user_metadata?.display_name || "",
+      email: userData.user.email,
+    });
+    return true;
+  }
 
   if (pathname === "/api/admin/audit" && request.method === "GET") {
     const { data, error } = await admin
@@ -747,29 +945,42 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
     return true;
   }
 
+  // Konto direkt anlegen (ohne Antrag): Das Mitglied bekommt einen Einladungslink.
   if (pathname === "/api/admin/users" && request.method === "POST") {
     const body = await readJsonBody(request);
-    const passwordError = validatePassword(String(body.password || ""));
+    const email = String(body.email || "").trim().toLowerCase();
 
-    if (passwordError) {
-      sendJson(response, 400, { error: passwordError });
+    if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+      sendJson(response, 400, { error: "Bitte eine gültige E-Mail-Adresse eingeben." });
       return true;
     }
 
     const { data, error } = await admin.auth.admin.createUser({
-      email: body.email,
-      password: body.password,
+      email,
+      password: randomPassword(),
       email_confirm: true,
-      user_metadata: { display_name: cleanDisplayName(body.displayName) || body.email },
+      user_metadata: { display_name: cleanDisplayName(body.displayName) || email },
       app_metadata: { role: body.role === "admin" ? "admin" : "member" },
     });
+
+    if (isEmailTaken(error)) {
+      sendJson(response, 409, { error: "Für diese E-Mail gibt es schon ein Konto." });
+      return true;
+    }
 
     if (error) {
       sendServerError(response, error);
       return true;
     }
 
-    sendJson(response, 201, { id: data.user.id, email: data.user.email });
+    const link = await createAccountLink(admin, data.user.id, "invite");
+    response.auditTargetId = data.user.id;
+    sendJson(response, 201, {
+      ...link,
+      id: data.user.id,
+      email: data.user.email,
+      name: data.user.user_metadata?.display_name || "",
+    });
     return true;
   }
 
@@ -1100,6 +1311,156 @@ const handleApi = async (request, response, pathname) => {
   const handledAdminApi = await handleAdminApi(request, response, pathname);
 
   if (handledAdminApi) {
+    return true;
+  }
+
+  // Antrag "Mitglied werden" von der Startseite.
+  if (pathname === "/api/site/join-request" && request.method === "POST") {
+    const body = await readJsonBody(request);
+
+    // Verstecktes Feld, das nur Bots ausfüllen: so tun, als hätte alles geklappt.
+    if (String(body.website || "").trim()) {
+      log("warn", "Antrag von Bot verworfen");
+      sendJson(response, 200, { ok: true });
+      return true;
+    }
+
+    const name = cleanDisplayName(body.name);
+    const email = String(body.email || "").trim().toLowerCase();
+    const message = String(body.message || "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 1000);
+
+    if (name.length < 2) {
+      sendJson(response, 400, { error: "Bitte gib deinen Namen an." });
+      return true;
+    }
+
+    if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+      sendJson(response, 400, { error: "Bitte gib eine gültige E-Mail-Adresse an." });
+      return true;
+    }
+
+    const ip = getClientIp(request);
+
+    if (await joinRequestsByIp.isBlocked(ip)) {
+      sendJson(response, 429, { error: "Zu viele Anfragen. Bitte versuch es später noch einmal." });
+      return true;
+    }
+
+    await joinRequestsByIp.fail(ip);
+
+    const admin = createSupabaseAdminClient();
+
+    if (!admin) {
+      sendJson(response, 503, { error: SUPABASE_UNAVAILABLE_MESSAGE });
+      return true;
+    }
+
+    // Wer zweimal schickt, erzeugt keinen zweiten Antrag, sondern aktualisiert den ersten.
+    const { error } = await admin
+      .from("membership_requests")
+      .upsert({ name, email, message, created_at: new Date().toISOString() }, { onConflict: "email" });
+
+    if (error) {
+      sendServerError(response, error, "Antrag konnte nicht gespeichert werden");
+      return true;
+    }
+
+    log("info", "Neuer Mitgliedsantrag", { email: maskEmail(email) });
+    // Adressen unter example.com sind Testanträge (npm run check): keine Mail auslösen.
+    await sendNotification({
+      skip: email.endsWith("@example.com"),
+      subject: `Neuer Mitgliedsantrag: ${name}`,
+      replyTo: email,
+      text: [
+        `${name} (${email}) möchte Mitglied bei den Bottwartal Borussen werden.`,
+        message ? `\nNachricht:\n${message}` : "",
+        `\nFreischalten oder ablehnen: ${getSiteOrigin(request)}/admin.html#anfragen`,
+      ].join("\n"),
+    });
+
+    sendJson(response, 200, { ok: true });
+    return true;
+  }
+
+  // Einladungs- oder Zurücksetzen-Link prüfen, bevor das Formular erscheint.
+  if (pathname === "/api/account/link" && (request.method === "POST" || request.method === "PUT")) {
+    const body = await readJsonBody(request);
+    const token = String(body.token || "");
+    const admin = createSupabaseAdminClient();
+
+    if (!admin) {
+      sendJson(response, 503, { error: SUPABASE_UNAVAILABLE_MESSAGE });
+      return true;
+    }
+
+    const { data: link, error: linkError } = token.length >= 20 && token.length <= 100
+      ? await admin.from("account_links").select("token_hash, user_id, purpose, expires_at").eq("token_hash", hashToken(token)).maybeSingle()
+      : { data: null, error: null };
+
+    if (linkError) {
+      sendServerError(response, linkError);
+      return true;
+    }
+
+    if (!link || new Date(link.expires_at).getTime() < Date.now()) {
+      sendJson(response, 410, {
+        error: "Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte frag beim Fanclub nach einem neuen Link.",
+      });
+      return true;
+    }
+
+    const { data: userData, error: userError } = await admin.auth.admin.getUserById(link.user_id);
+
+    if (userError || !userData.user) {
+      sendJson(response, 410, { error: "Zu diesem Link gibt es kein Konto mehr." });
+      return true;
+    }
+
+    const account = userData.user;
+
+    // POST: nur prüfen und anzeigen, für wen der Link ist.
+    if (request.method === "POST") {
+      sendJson(response, 200, {
+        purpose: link.purpose,
+        email: account.email,
+        displayName: account.user_metadata?.display_name || "",
+      });
+      return true;
+    }
+
+    // PUT: Passwort festlegen und direkt einloggen.
+    const password = String(body.password || "");
+    const passwordError = validatePassword(password);
+
+    if (passwordError) {
+      sendJson(response, 400, { error: passwordError });
+      return true;
+    }
+
+    const { error: updateError } = await admin.auth.admin.updateUserById(account.id, { password });
+
+    if (updateError) {
+      sendServerError(response, updateError, "Passwort konnte nicht gesetzt werden");
+      return true;
+    }
+
+    await admin.from("account_links").delete().eq("user_id", account.id);
+
+    const { data: signIn, error: signInError } = await createSupabaseClient().auth.signInWithPassword({
+      email: account.email,
+      password,
+    });
+
+    if (signInError || !signIn.session) {
+      log("warn", "Anmelden nach Passwort-Festlegung fehlgeschlagen", { error: signInError?.message });
+      sendJson(response, 200, { ok: true, authenticated: false });
+      return true;
+    }
+
+    setAuthCookies(response, signIn.session);
+    response.userId = account.id;
+    log("info", link.purpose === "invite" ? "Konto aktiviert" : "Passwort zurückgesetzt", { user: account.id.slice(0, 8) });
+    sendJson(response, 200, { ok: true, authenticated: true });
     return true;
   }
 
@@ -1547,6 +1908,8 @@ const PUBLIC_FILES = new Set([
   "/datenschutz.html",
   "/404.html",
   "/spielplan.html",
+  "/willkommen.html",
+  "/willkommen.js",
   "/app.css",
   "/scoreboard.js",
   "/spielplan.js",
@@ -1674,4 +2037,4 @@ const checkConfig = () => {
   }
 };
 
-module.exports = { configure, handleRequest, checkConfig, PUBLIC_FILES, PUBLIC_DIRS };
+module.exports = { configure, handleRequest, checkConfig, createAccountLink, randomPassword, PUBLIC_FILES, PUBLIC_DIRS };

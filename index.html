@@ -164,13 +164,47 @@
         <div class="join">
           <h2 id="join-title" class="join-title">Lust, dabei zu sein?</h2>
           <p class="lead">
-            Du möchtest die Bottwartal Borussen kennenlernen oder Mitglied werden? Schreib uns eine E-Mail.
-            Wenn du schon ein Mitgliedskonto hast, kannst du dich direkt anmelden.
+            Schick uns kurz deinen Namen und deine E-Mail. Wir melden uns und schicken dir einen Link,
+            mit dem du dein Mitgliedskonto aktivierst.
           </p>
-          <a class="join-mail" href="mailto:bottwartal.borussen09@web.de">bottwartal.borussen09@web.de</a>
-          <div class="actions">
-            <a class="button button-black" href="mailto:bottwartal.borussen09@web.de">E-Mail schreiben</a>
-            <a class="button button-outline" href="/login.html">Mitgliederlogin</a>
+
+          <form class="join-form" data-join-form novalidate>
+            <div class="join-fields">
+              <div class="field">
+                <label for="join-name">Name</label>
+                <input id="join-name" name="name" autocomplete="name" maxlength="40" required />
+              </div>
+              <div class="field">
+                <label for="join-email">E-Mail</label>
+                <input id="join-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="join-message">Nachricht <span class="optional">(optional)</span></label>
+              <textarea id="join-message" name="message" rows="3" maxlength="1000" placeholder="Woher kennst du uns, oder was du uns sonst sagen willst"></textarea>
+            </div>
+            <!-- Falle für Spam-Bots: für Menschen unsichtbar -->
+            <div class="join-trap" aria-hidden="true">
+              <label for="join-website">Website</label>
+              <input id="join-website" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <p class="join-note">
+              Wir nutzen deine Angaben nur für deinen Antrag. Mehr dazu im
+              <a href="/datenschutz.html">Datenschutz</a>.
+            </p>
+            <p class="form-message is-error" data-join-message role="alert"></p>
+            <div class="actions">
+              <button class="button button-black" type="submit">Antrag senden</button>
+              <a class="button button-outline" href="/login.html">Schon Mitglied? Anmelden</a>
+            </div>
+          </form>
+
+          <div class="join-done" data-join-done tabindex="-1" hidden>
+            <p class="join-done-title">Danke, dein Antrag ist da!</p>
+            <p>
+              Wir melden uns bei dir und schicken dir einen Link, mit dem du dein Passwort festlegst.
+              Fragen? <a href="mailto:bottwartal.borussen09@web.de">bottwartal.borussen09@web.de</a>
+            </p>
           </div>
         </div>
       </section>

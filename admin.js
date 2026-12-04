@@ -9,6 +9,9 @@ const eventsList = document.querySelector("[data-events-list]");
 const usersList = document.querySelector("[data-users-list]");
 const sectionsList = document.querySelector("[data-sections-list]");
 const auditList = document.querySelector("[data-audit-list]");
+const requestsList = document.querySelector("[data-requests-list]");
+const requestsCount = document.querySelector("[data-requests-count]");
+const userSubmit = document.querySelector("[data-user-submit]");
 
 const escapeHtml = (value = "") =>
   String(value ?? "")
@@ -91,6 +94,8 @@ const fillForm = (form, values) => {
     }
   });
 };
+
+const formDataId = (form) => form.elements.id?.value || "";
 
 const resetForm = (form) => {
   form.reset();
@@ -220,6 +225,100 @@ const loadEvents = async () => {
   });
 };
 
+// --- Einladungslink anzeigen und weitergeben -------------------------------------
+const inviteDialog = document.querySelector("[data-invite-dialog]");
+const inviteMessage = document.querySelector("[data-invite-message]");
+
+const formatDate = (value) => new Intl.DateTimeFormat("de-DE", { dateStyle: "long" }).format(new Date(value));
+
+const showInviteLink = (link) => {
+  const url = `${window.location.origin}${link.path}`;
+  const firstName = (link.name || "").split(" ")[0];
+  const greeting = firstName && !firstName.includes("@") ? `Hallo ${firstName},` : "Hallo,";
+  const isInvite = link.purpose === "invite";
+  const text = isInvite
+    ? `${greeting}\n\nwillkommen bei den Bottwartal Borussen! Über diesen Link legst du dein Passwort fest und kommst direkt in den Mitgliederbereich:\n\n${url}\n\nDer Link gilt bis ${formatDate(link.expiresAt)}.`
+    : `${greeting}\n\nüber diesen Link legst du ein neues Passwort für den Mitgliederbereich der Bottwartal Borussen fest:\n\n${url}\n\nDer Link gilt bis ${formatDate(link.expiresAt)}.`;
+
+  inviteDialog.querySelector("[data-invite-title]").textContent = isInvite ? "Einladungslink" : "Link zum Zurücksetzen";
+  inviteDialog.querySelector("[data-invite-text]").textContent =
+    `Schick diese Nachricht an ${link.email}. Der Link funktioniert nur einmal; ein neuer Link macht den alten ungültig.`;
+  inviteMessage.value = text;
+  inviteDialog.querySelector("[data-invite-whatsapp]").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  inviteDialog.querySelector("[data-invite-mail]").href =
+    `mailto:${encodeURIComponent(link.email)}?subject=${encodeURIComponent(isInvite ? "Dein Zugang zu den Bottwartal Borussen" : "Neues Passwort für die Bottwartal Borussen")}&body=${encodeURIComponent(text)}`;
+  inviteDialog.showModal();
+};
+
+const inviteCopy = document.querySelector("[data-invite-copy]");
+
+inviteCopy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(inviteMessage.value);
+  } catch (error) {
+    inviteMessage.select();
+    document.execCommand("copy");
+  }
+  inviteCopy.textContent = "Kopiert ✓";
+  window.setTimeout(() => {
+    inviteCopy.textContent = "Nachricht kopieren";
+  }, 2000);
+});
+
+document.querySelector("[data-invite-close]").addEventListener("click", () => inviteDialog.close());
+
+// --- Mitgliedsanträge -----------------------------------------------------------
+const loadRequests = async () => {
+  const requests = await api("/api/admin/requests");
+  requestsCount.textContent = requests.length;
+  requestsCount.hidden = !requests.length;
+
+  if (!requests.length) {
+    requestsList.innerHTML = '<p class="admin-empty">Keine offenen Anfragen.</p>';
+    return;
+  }
+
+  requestsList.innerHTML = requests
+    .map(
+      (request) => `
+        <article class="admin-row">
+          <div>
+            <strong>${escapeHtml(request.name)}</strong>
+            <span>${escapeHtml(request.email)} · ${escapeHtml(formatDateTime(request.created_at))}</span>
+            ${request.message ? `<p class="admin-row-note">${escapeHtml(request.message)}</p>` : ""}
+          </div>
+          <button type="button" data-approve-request="${escapeHtml(request.id)}">Freischalten</button>
+          <button type="button" data-reject-request="${escapeHtml(request.id)}">Ablehnen</button>
+        </article>
+      `
+    )
+    .join("");
+
+  requestsList.querySelectorAll("[data-approve-request]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        const link = await api(`/api/admin/requests/${button.dataset.approveRequest}/approve`, { method: "POST" });
+        await Promise.all([loadRequests(), loadUsers()]);
+        showInviteLink(link);
+      }, "Freigeschaltet. Jetzt den Link weitergeben.").finally(() => {
+        button.disabled = false;
+      });
+    });
+  });
+
+  requestsList.querySelectorAll("[data-reject-request]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const request = requests.find((item) => item.id === button.dataset.rejectRequest);
+      if (!window.confirm(`Antrag von „${request.name}“ ablehnen und löschen?`)) return;
+      runAction(async () => {
+        await api(`/api/admin/requests/${request.id}`, { method: "DELETE" });
+        await loadRequests();
+      }, "Antrag abgelehnt.");
+    });
+  });
+};
+
 const loadUsers = async () => {
   const users = await api("/api/admin/users");
   usersList.innerHTML = users
@@ -228,9 +327,10 @@ const loadUsers = async () => {
         <article class="admin-row">
           <div>
             <strong>${escapeHtml(user.email)}</strong>
-            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${escapeHtml(user.role)} · ${escapeHtml(user.last_sign_in_at || "noch kein Login")}</span>
+            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${user.role === "admin" ? "Admin" : "Mitglied"} · ${user.last_sign_in_at ? `zuletzt da ${escapeHtml(formatDateTime(user.last_sign_in_at))}` : "noch nicht aktiviert"}</span>
           </div>
           <button type="button" data-edit-user="${escapeHtml(user.id)}">Bearbeiten</button>
+          <button type="button" data-link-user="${escapeHtml(user.id)}" title="${user.last_sign_in_at ? "Link zum Zurücksetzen des Passworts" : "Einladungslink erneut erzeugen"}">Link</button>
           <button type="button" data-delete-user="${escapeHtml(user.id)}">Löschen</button>
         </article>
       `
@@ -246,7 +346,18 @@ const loadUsers = async () => {
         displayName: user.displayName || "",
         role: user.role,
       });
-      userForm.elements.password.value = "";
+      userSubmit.textContent = "Speichern";
+    });
+  });
+
+  usersList.querySelectorAll("[data-link-user]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        showInviteLink(await api(`/api/admin/users/${button.dataset.linkUser}/link`, { method: "POST" }));
+      }, "Link erstellt.").finally(() => {
+        button.disabled = false;
+      });
     });
   });
 
@@ -337,19 +448,23 @@ userForm.addEventListener("submit", (event) => {
     const id = formData.get("id");
     const payload = Object.fromEntries(formData.entries());
     delete payload.id;
-    if (!payload.password) delete payload.password;
-    await api(id ? `/api/admin/users/${id}` : "/api/admin/users", {
+    const result = await api(id ? `/api/admin/users/${id}` : "/api/admin/users", {
       method: id ? "PUT" : "POST",
       body: JSON.stringify(payload),
     });
     resetForm(userForm);
+    userSubmit.textContent = "Einladen";
     await loadUsers();
-  }, "Mitglied gespeichert.");
+    if (!id) showInviteLink(result);
+  }, formDataId(userForm) ? "Mitglied gespeichert." : "Konto angelegt. Jetzt den Link weitergeben.");
 });
 
 document.querySelector("[data-article-reset]").addEventListener("click", () => resetForm(articleForm));
 document.querySelector("[data-event-reset]").addEventListener("click", () => resetForm(eventForm));
-document.querySelector("[data-user-reset]").addEventListener("click", () => resetForm(userForm));
+document.querySelector("[data-user-reset]").addEventListener("click", () => {
+  resetForm(userForm);
+  userSubmit.textContent = "Einladen";
+});
 document.querySelector("[data-section-reset]").addEventListener("click", () => {
   resetForm(sectionForm);
   sectionForm.elements.sort_order.value = "100";
@@ -400,7 +515,12 @@ const initAdmin = async () => {
     loadEvents(),
     loadUsers(),
     loadAudit(),
+    loadRequests(),
   ]);
+
+  if (results[6].status === "rejected") {
+    showSetupMessage(requestsList, results[6].reason.message);
+  }
 
   if (results[5].status === "rejected") {
     showSetupMessage(auditList, results[5].reason.message);
