@@ -2122,6 +2122,18 @@ input[type="checkbox"] {
   color: var(--on-dark);
 }
 
+.admin-tabs a[aria-current="page"] {
+  background: var(--yellow);
+  color: var(--black);
+}
+
+/* Symbole nur in der Seitenleiste am Desktop; oben in der Leiste kosten sie zu viel Platz. */
+.admin-tabs .icon {
+  display: none;
+  width: 20px;
+  height: 20px;
+}
+
 .admin-main {
   max-width: 1240px;
   margin: 0 auto;
@@ -3667,6 +3679,105 @@ input[type="checkbox"] {
 
   .term {
     scroll-margin-top: 32px;
+  }
+
+  /* Verwaltung: gleiche Seitenleiste wie im Mitgliederbereich. */
+  .page-admin {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    align-items: start;
+    min-height: 100vh;
+    background: linear-gradient(to right, var(--black) 251px, var(--line) 251px 252px, var(--ink) 252px);
+  }
+
+  .page-admin .app-header {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 32px;
+    height: 100vh;
+    height: 100dvh;
+    padding: 24px 16px;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .page-admin .app-header .brand {
+    padding: 0 8px;
+  }
+
+  .page-admin .admin-tabs {
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    overflow: visible;
+  }
+
+  .page-admin .admin-tabs a {
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 14px;
+    font-size: 0.95rem;
+  }
+
+  .page-admin .admin-tabs .icon {
+    display: block;
+  }
+
+  .page-admin .app-actions {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: auto;
+  }
+
+  .page-admin .admin-main {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    max-width: 1360px;
+    margin: 0;
+    padding: 48px clamp(32px, 4vw, 72px) 96px;
+  }
+
+  .page-admin .view-head h1 {
+    font-size: 3.5rem;
+  }
+
+  /* Formular links, Liste rechts, beide in voller Breite des Inhaltsbereichs. */
+  .admin-section {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px 48px;
+    padding: 36px;
+  }
+
+  .admin-section h2 {
+    font-size: 2.5rem;
+  }
+
+  #texte .admin-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 28px;
+  }
+
+  #texte .admin-form .button {
+    justify-self: start;
+  }
+
+  /* Speichern und Neu nebeneinander in normaler Breite statt als Balken untereinander. */
+  .admin-section:not(#texte) .admin-form {
+    grid-template-columns: max-content max-content minmax(0, 1fr);
+    column-gap: 10px;
+  }
+
+  .admin-section:not(#texte) .admin-form > :not(.button) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-section:not(#texte) .admin-form > .button {
+    min-width: 140px;
+    margin-top: 6px;
   }
 }
 

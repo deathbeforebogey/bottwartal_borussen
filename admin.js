@@ -430,4 +430,29 @@ const initAdmin = async () => {
   setStatus(failed ? `${failed} Bereich(e) brauchen noch Supabase-Setup.` : "Adminbereich bereit.", { quiet: !failed });
 };
 
+// Immer nur einen Bereich zeigen statt alle untereinander; der #Anker wählt ihn aus.
+const adminSections = [...document.querySelectorAll(".admin-section")];
+
+const showAdminSection = () => {
+  const requested = window.location.hash.slice(1);
+  const active = adminSections.find((section) => section.id === requested) || adminSections[0];
+
+  adminSections.forEach((section) => {
+    section.hidden = section !== active;
+  });
+  document.querySelectorAll(".admin-tabs a").forEach((link) => {
+    if (link.getAttribute("href") === `#${active.id}`) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
+};
+
+window.addEventListener("hashchange", () => {
+  showAdminSection();
+  window.scrollTo({ top: 0, behavior: "instant" });
+});
+showAdminSection();
+
 initAdmin();
