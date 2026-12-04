@@ -11,6 +11,7 @@ const {
   isSupabaseUnavailable,
 } = require("./utils/supabase-node");
 const { log } = require("./utils/log");
+const { joinRequestMail } = require("./mail-templates");
 
 const platform = {
   // Liest eine öffentliche Datei ("/index.html") und wirft einen Fehler, wenn es sie nicht gibt.
@@ -471,7 +472,7 @@ const getSiteOrigin = (request) => {
 
 // Benachrichtigung per Resend (https://resend.com). Ohne RESEND_API_KEY und NOTIFY_EMAIL
 // passiert nichts; der Antrag ist trotzdem im Adminbereich sichtbar.
-const sendNotification = async ({ subject, text, replyTo, skip = false }) => {
+const sendNotification = async ({ subject, text, html, replyTo, skip = false }) => {
   const apiKey = process.env.RESEND_API_KEY;
   const to = process.env.NOTIFY_EMAIL;
 
@@ -487,6 +488,7 @@ const sendNotification = async ({ subject, text, replyTo, skip = false }) => {
         to: to.split(",").map((address) => address.trim()).filter(Boolean),
         subject,
         text,
+        ...(html ? { html } : {}),
         ...(replyTo ? { reply_to: replyTo } : {}),
       }),
     });
@@ -1367,15 +1369,11 @@ const handleApi = async (request, response, pathname) => {
 
     log("info", "Neuer Mitgliedsantrag", { email: maskEmail(email) });
     // Adressen unter example.com sind Testanträge (npm run check): keine Mail auslösen.
+    // Aussehen und Text der Mail: mail-templates.js
     await sendNotification({
       skip: email.endsWith("@example.com"),
-      subject: `Neuer Mitgliedsantrag: ${name}`,
       replyTo: email,
-      text: [
-        `${name} (${email}) möchte Mitglied bei den Bottwartal Borussen werden.`,
-        message ? `\nNachricht:\n${message}` : "",
-        `\nFreischalten oder ablehnen: ${getSiteOrigin(request)}/admin.html#anfragen`,
-      ].join("\n"),
+      ...joinRequestMail({ name, email, message, siteUrl: getSiteOrigin(request) }),
     });
 
     sendJson(response, 200, { ok: true });
@@ -1960,7 +1958,9 @@ const serveStatic = async (request, response, pathname) => {
     const cacheControl = [".woff2", ".jpeg", ".jpg", ".png", ".svg", ".ico"].includes(extension)
       ? "public, max-age=604800"
       : "no-cache";
-    send(response, 200, file, { "Content-Type": contentType, "Cache-Control": cacheControl });
+    // Logo und Schriften dürfen auch außerhalb der Seite geladen werden (Bilder in E-Mails).
+    const crossOrigin = requestedPath.startsWith("/assets/") ? { "Cross-Origin-Resource-Policy": "cross-origin" } : {};
+    send(response, 200, file, { "Content-Type": contentType, "Cache-Control": cacheControl, ...crossOrigin });
   } catch (error) {
     await sendNotFound(response);
   }

@@ -10,7 +10,8 @@
     "cf:build": "node scripts/build-cloudflare.js",
     "cf:dev": "npm run cf:build && wrangler dev",
     "cf:deploy": "npm run cf:build && wrangler deploy",
-    "invite-admin": "node scripts/invite-admin.js"
+    "invite-admin": "node scripts/invite-admin.js",
+    "mail:preview": "node scripts/mail-preview.js"
   },
   "engines": {
     "node": ">=20"
