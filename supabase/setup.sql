@@ -2,7 +2,7 @@
 -- NICHT VON HAND ÄNDERN: entsteht mit "npm run db:bundle" aus supabase/migrations/.
 -- Im Supabase Dashboard unter "SQL Editor" einfügen und ausführen.
 -- Kann gefahrlos mehrfach ausgeführt werden: Bestehende Daten bleiben erhalten.
--- Enthält: 001_base.sql, 002_members_and_roles.sql, 003_games_tickets_trips.sql, 004_checkins_points.sql, 005_fees_polls_push.sql, 006_presales.sql, 007_free_plan_limits.sql
+-- Enthält: 001_base.sql, 002_members_and_roles.sql, 003_games_tickets_trips.sql, 004_checkins_points.sql, 005_fees_polls_push.sql, 006_presales.sql, 007_free_plan_limits.sql, 008_one_ticket_default.sql
 
 -- ============================================================
 -- 001_base.sql
@@ -939,3 +939,14 @@ alter table public.push_queue enable row level security;
 -- Nur über den Server.
 
 insert into public.schema_migrations (version) values ('007_free_plan_limits') on conflict (version) do nothing;
+
+-- ============================================================
+-- 008_one_ticket_default.sql
+-- ============================================================
+
+-- 008 Vorerst eine Karte pro Mitglied: neue Vergaberunden starten mit max_per_member = 1.
+-- Bestehende Runden bleiben unverändert; der Vorstand kann den Wert pro Runde weiter erhöhen.
+
+alter table public.ticket_rounds alter column max_per_member set default 1;
+
+insert into public.schema_migrations (version) values ('008_one_ticket_default') on conflict (version) do nothing;

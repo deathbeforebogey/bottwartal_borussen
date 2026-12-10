@@ -11,7 +11,7 @@ const {
   isSupabaseUnavailable,
 } = require("./utils/supabase-node");
 const { log } = require("./utils/log");
-const { joinRequestMail } = require("./mail-templates");
+const { joinRequestMail, accountDeletedMail } = require("./mail-templates");
 const { sendMail, notifyAddresses } = require("./utils/mailer");
 const { TICKETSHOP_URL } = require("./utils/presale");
 const { berlinLocalToIso, isoToBerlinLocal } = require("./utils/time");
@@ -232,6 +232,7 @@ const loginByIpAndEmail = createLimiter("login-ip-email", 10);
 const loginByIp = createLimiter("login-ip", 30);
 const loginByEmail = createLimiter("login-email", 20);
 const passwordChangeByUser = createLimiter("password", 5);
+const accountDeleteByUser = createLimiter("account-delete", 5);
 
 const PASSWORD_MIN_LENGTH = 10;
 const PASSWORD_MAX_LENGTH = 72;
@@ -1940,6 +1941,82 @@ const handleApi = async (request, response, pathname) => {
 
     await passwordChangeByUser.clear(userKey);
     log("info", "Passwort geändert", { user: auth.user.id.slice(0, 8) });
+    sendJson(response, 200, { ok: true });
+    return true;
+  }
+
+  // Eigenes Konto löschen. Profil, Zusagen, Anträge, Check-ins, Punkte, Beiträge und
+  // Push-Abos hängen per "on delete cascade" am Konto und verschwinden mit.
+  if (pathname === "/api/member/account/delete" && request.method === "POST") {
+    const auth = await requireMember(request, response);
+    if (!auth) return true;
+
+    const userKey = auth.user.id;
+
+    if (await accountDeleteByUser.isBlocked(userKey)) {
+      sendJson(response, 429, { error: "Zu viele Versuche. Bitte warte 15 Minuten." });
+      return true;
+    }
+
+    const body = await readJsonBody(request);
+    const password = String(body.password || "");
+
+    if (body.confirm !== "LÖSCHEN") {
+      sendJson(response, 400, { error: "Bitte tippe LÖSCHEN zur Bestätigung ein." });
+      return true;
+    }
+
+    // Passwort bestätigen lassen: Ein offen gelassenes Gerät reicht nicht zum Löschen.
+    const { error: verifyError } = await createSupabaseClient().auth.signInWithPassword({
+      email: auth.user.email,
+      password,
+    });
+
+    if (isSupabaseUnavailable(verifyError)) {
+      throw httpError(503, SUPABASE_UNAVAILABLE_MESSAGE);
+    }
+
+    if (verifyError) {
+      await accountDeleteByUser.fail(userKey);
+      sendJson(response, 400, { error: "Das Passwort stimmt nicht." });
+      return true;
+    }
+
+    const admin = createSupabaseAdminClient();
+
+    // Der letzte Admin darf nicht gehen, sonst kann niemand mehr den Verein verwalten.
+    if (isAdminUser(auth.user)) {
+      const { data: list, error: listError } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      if (listError) throw listError;
+      const otherAdmins = list.users.filter((user) => user.id !== auth.user.id && isAdminUser(user));
+
+      if (!otherAdmins.length) {
+        sendJson(response, 409, { error: "Du bist der einzige Admin. Mach erst ein anderes Mitglied zum Admin, dann kannst du dein Konto löschen." });
+        return true;
+      }
+    }
+
+    const name = auth.user.user_metadata?.display_name || auth.user.email;
+    const { error: deleteError } = await admin.auth.admin.deleteUser(auth.user.id);
+
+    if (deleteError) {
+      sendServerError(response, deleteError, "Konto konnte nicht gelöscht werden");
+      return true;
+    }
+
+    // Alten Mitgliedsantrag gleich mit entfernen (Datensparsamkeit).
+    const { error: requestError } = await admin.from("membership_requests").delete().eq("email", auth.user.email.toLowerCase());
+    if (requestError) log("warn", "Mitgliedsantrag nach Kontolöschung nicht entfernt", { error: requestError.message });
+
+    await accountDeleteByUser.clear(userKey);
+    clearAuthCookies(response);
+    log("info", "Konto vom Mitglied gelöscht", { user: auth.user.id.slice(0, 8) });
+
+    await sendNotification({
+      skip: auth.user.email.endsWith("@example.com"),
+      ...accountDeletedMail({ name, email: auth.user.email, siteUrl: getSiteOrigin(request) }),
+    });
+
     sendJson(response, 200, { ok: true });
     return true;
   }

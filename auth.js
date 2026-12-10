@@ -14,6 +14,10 @@ const showMessage = (text) => {
   message.textContent = text;
 };
 
+if (params.get("konto") === "geloescht") {
+  showMessage("Dein Konto wurde gelöscht. Schön, dass du dabei warst.");
+}
+
 const checkExistingSession = async () => {
   const response = await fetch("/api/session", { credentials: "same-origin" });
   const session = await response.json();

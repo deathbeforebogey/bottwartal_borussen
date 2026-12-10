@@ -1695,7 +1695,7 @@ const createOrg = (ctx) => {
   const roundValues = (body, game) => {
     const values = {};
     if ("quota" in body) values.quota = int(body.quota, 1, 500, 1);
-    if ("max_per_member" in body) values.max_per_member = game?.is_special ? 1 : int(body.max_per_member, 1, 10, 2);
+    if ("max_per_member" in body) values.max_per_member = game?.is_special ? 1 : int(body.max_per_member, 1, 10, 1);
     if ("deadline" in body) {
       const iso = berlinLocalToIso(body.deadline);
       if (!iso) throw httpError(400, "Bitte einen Antragsschluss angeben.");
@@ -1750,7 +1750,7 @@ const createOrg = (ctx) => {
       if (!UUID.test(String(body.game_id))) throw httpError(400, "Bitte ein Spiel auswählen.");
       const game = must(await admin.from("games").select("*").eq("id", body.game_id).maybeSingle(), "Spiel");
       if (!game) throw httpError(404, "Spiel nicht gefunden.");
-      const values = roundValues({ max_per_member: 2, notify_members: true, ...body }, game);
+      const values = roundValues({ max_per_member: 1, notify_members: true, ...body }, game);
       if (!values.deadline || !values.quota) throw httpError(400, "Kontingent und Antragsschluss angeben.");
       const round = must(await admin.from("ticket_rounds").insert({ ...values, game_id: game.id }).select().single(), "Vergabe");
       response.auditLabel = gameTitle(game);

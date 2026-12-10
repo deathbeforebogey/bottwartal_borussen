@@ -107,7 +107,7 @@ gamesList?.addEventListener("click", async (event) => {
     window.location.hash = "#tickets";
     resetForm(roundForm);
     roundForm.elements.game_id.value = game.id;
-    roundForm.elements.max_per_member.value = game.is_special ? 1 : 2;
+    roundForm.elements.max_per_member.value = 1;
     roundForm.elements.notify_members.checked = true;
   }
 
@@ -389,7 +389,7 @@ roundForm?.addEventListener("submit", (event) => {
     await api(id ? `/api/staff/rounds/${id}` : "/api/staff/rounds", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) });
     resetForm(roundForm);
     roundForm.elements.notify_members.checked = true;
-    roundForm.elements.max_per_member.value = 2;
+    roundForm.elements.max_per_member.value = 1;
     await loadRounds();
   }, "Vergabe gespeichert.");
 });
@@ -402,7 +402,7 @@ roundForm?.elements.game_id.addEventListener("change", () => {
 q("[data-round-reset]")?.addEventListener("click", () => {
   resetForm(roundForm);
   roundForm.elements.notify_members.checked = true;
-  roundForm.elements.max_per_member.value = 2;
+  roundForm.elements.max_per_member.value = 1;
 });
 
 // --- Fahrten ------------------------------------------------------------------------------

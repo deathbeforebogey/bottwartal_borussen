@@ -115,14 +115,6 @@
                 <div class="skeleton skeleton-line short"></div>
               </div>
             </section>
-
-            <a class="panel panel-link" href="https://www.kicktipp.de/bottwartal-borussen" target="_blank" rel="noopener noreferrer">
-              <span>
-                <strong>Kicktipp-Tippspiel</strong>
-                <span class="muted">Unser Tippspiel der Bottwartal Borussen. Öffnet kicktipp.de in einem neuen Tab.</span>
-              </span>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 4.5h6v6M19.5 4.5 10.5 13.5M18 13.5v5.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 5.25 6h5.25" /></svg>
-            </a>
           </div>
         </div>
       </section>
@@ -153,7 +145,6 @@
           <div data-presales aria-live="polite">
             <div class="skeleton skeleton-term"></div>
           </div>
-          <p class="org-meta presale-source" data-presale-source></p>
         </section>
 
         <div class="game-list" data-games aria-live="polite">
@@ -388,6 +379,24 @@
               </div>
               <p class="form-message" data-form-message role="status"></p>
               <button class="button button-yellow" type="submit">Passwort ändern</button>
+            </form>
+
+            <form class="panel form danger-zone" data-delete-form novalidate>
+              <h2>Konto löschen</h2>
+              <p class="muted">
+                Löscht dein Konto sofort und endgültig: Profil, Zusagen, Kartenanträge, Fahrten, Check-ins und Treuepunkte.
+                Das lässt sich nicht rückgängig machen. Der Vorstand bekommt eine kurze Info.
+              </p>
+              <div class="field">
+                <label for="deletePassword">Dein Passwort</label>
+                <input id="deletePassword" name="password" type="password" autocomplete="current-password" required />
+              </div>
+              <div class="field">
+                <label for="deleteConfirm">Zur Bestätigung <strong>LÖSCHEN</strong> eintippen</label>
+                <input id="deleteConfirm" name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+              </div>
+              <p class="form-message" data-form-message role="status"></p>
+              <button class="button button-danger" type="submit">Konto endgültig löschen</button>
             </form>
           </div>
         </div>

@@ -261,6 +261,20 @@ button {
   border-color: var(--yellow);
 }
 
+.button-danger {
+  border-color: var(--alert);
+  background: transparent;
+  color: var(--error-text);
+}
+
+.button-danger:hover {
+  background: var(--no-bg);
+}
+
+.danger-zone {
+  border-color: var(--no-bg);
+}
+
 .button-small {
   min-height: 44px;
   padding: 0 14px;
@@ -4523,10 +4537,6 @@ button.text-link {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.presale-source {
-  margin-top: 12px;
 }
 
 @media (max-width: 560px) {

@@ -26,7 +26,6 @@ const orgEls = {
   pushText: $("[data-push-text]"),
   pushToggle: $("[data-push-toggle]"),
   presales: $("[data-presales]"),
-  presaleSource: $("[data-presale-source]"),
   presaleForm: $("[data-presale-form]"),
 };
 
@@ -95,7 +94,7 @@ const roundBlock = (round, game) => {
             <select name="quantity"${round.maxPerMember === 1 ? " disabled" : ""}>${options(round.maxPerMember, mine?.quantity || 1)}</select>
           </label>
           <label class="grow"><span>Hinweis <span class="muted">(optional)</span></span>
-            <input name="comment" maxlength="300" autocomplete="off" value="${escapeHtml(mine?.comment || "")}" placeholder="z. B. zweite Karte für Begleitung" />
+            <input name="comment" maxlength="300" autocomplete="off" value="${escapeHtml(mine?.comment || "")}" placeholder="z. B. Block- oder Sitzwunsch" />
           </label>
         </div>
         <div class="org-actions">
@@ -547,10 +546,6 @@ const loadPresales = async () => {
       ? `<ul class="presale-list">${list.map(presaleItem).join("")}</ul>`
       : `<p class="muted">Gerade sind keine Vorverkaufstermine angekündigt. Sobald der BVB neue nennt, stehen sie hier, und du bekommst kurz vor dem Start Bescheid.</p>`;
 
-    orgEls.presaleSource.innerHTML = `Quelle: <a class="text-link" href="${escapeHtml(data.source)}" target="_blank" rel="noopener">Vorverkaufstermine auf bvb.de</a>${
-      data.syncedAt ? ` · abgeglichen ${escapeHtml(dateTime(data.syncedAt))}` : ""
-    }. Auswärtskarten verkauft der gastgebende Verein, Termine dafür stehen nicht immer hier.`;
-
     const form = orgEls.presaleForm;
     PRESALE_PREFS.forEach((name) => {
       form.elements[name].checked = Boolean(data.prefs[name]);
@@ -558,7 +553,6 @@ const loadPresales = async () => {
     syncPresaleForm();
   } catch (error) {
     orgEls.presales.innerHTML = `<p class="muted">Vorverkaufstermine sind noch nicht eingerichtet.</p>`;
-    orgEls.presaleSource.textContent = "";
   }
 };
 

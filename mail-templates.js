@@ -189,6 +189,21 @@ const notice = ({ siteUrl, eyebrow, title, intro, details = [], tableHtml = "", 
   return { subject: title, text, html: layout({ siteUrl, preheader: intro.split("\n")[0], title, body }) };
 };
 
+// Info an den Vorstand, wenn ein Mitglied sein Konto selbst gelöscht hat.
+const accountDeletedMail = ({ name, email, siteUrl, deletedAt = new Date() }) =>
+  notice({
+    siteUrl,
+    eyebrow: "Konto gelöscht",
+    title: `${name} hat das Konto gelöscht`,
+    intro: "Ein Mitglied hat sein Konto im Mitgliederbereich selbst gelöscht. Profil, Zusagen, Kartenanträge, Fahrten, Check-ins und Punkte sind mit entfernt.",
+    details: [
+      ["Name", name],
+      ["E-Mail", email],
+      ["Gelöscht", formatDate(deletedAt)],
+    ],
+    footnote: "Falls noch Beiträge offen waren oder die Person in Listen außerhalb der Website steht, bitte dort nachziehen.",
+  });
+
 // Tabelle für Listen (Vergabe, Fahrt). columns: [{ label, key }], rows: Objekte.
 const listTable = (columns, rows) => {
   if (!rows.length) {
@@ -211,4 +226,4 @@ const listTable = (columns, rows) => {
   return { html, text };
 };
 
-module.exports = { joinRequestMail, notice, listTable, escapeHtml };
+module.exports = { joinRequestMail, accountDeletedMail, notice, listTable, escapeHtml };

@@ -17,6 +17,7 @@ const els = {
   card: $("[data-member-card]"),
   profileForm: $("[data-profile-form]"),
   passwordForm: $("[data-password-form]"),
+  deleteForm: $("[data-delete-form]"),
   toast: $("[data-toast]"),
   adminLink: $("[data-admin-link]"),
 };
@@ -608,6 +609,38 @@ els.passwordForm.addEventListener("submit", (event) => {
       form.reset();
       formMessage(form, "");
       toast("Passwort geändert. Andere Geräte wurden abgemeldet.");
+    } catch (error) {
+      formMessage(form, error.message, true);
+    }
+  });
+});
+
+els.deleteForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = els.deleteForm;
+  const { password, confirm } = form.elements;
+
+  if (!password.value) {
+    formMessage(form, "Bitte gib dein Passwort ein.", true);
+    password.focus();
+    return;
+  }
+
+  if (confirm.value.trim().toUpperCase() !== "LÖSCHEN") {
+    formMessage(form, "Bitte tippe LÖSCHEN zur Bestätigung ein.", true);
+    confirm.focus();
+    return;
+  }
+
+  if (!window.confirm("Konto wirklich endgültig löschen?")) return;
+
+  withBusy(form, async () => {
+    try {
+      await api("/api/member/account/delete", {
+        method: "POST",
+        body: JSON.stringify({ password: password.value, confirm: "LÖSCHEN" }),
+      });
+      window.location.replace("/login.html?konto=geloescht");
     } catch (error) {
       formMessage(form, error.message, true);
     }

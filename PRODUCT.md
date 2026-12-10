@@ -22,7 +22,7 @@ Kein Vereinsportal von der Stange: Es ist der eigene Raum eines kleinen, lokalen
 
 ## Operating Context
 
-- Spieltage, Fanclub-Treffen und gemeinsame Fahrten sind der Takt; der Kicktipp-Tippspiel-Link gehört dazu.
+- Spieltage, Fanclub-Treffen und gemeinsame Fahrten sind der Takt.
 - Konten legen Admins an (keine Selbstregistrierung). Mitglieder melden sich mit E-Mail und Passwort an.
 - Spielplan-Daten kommen von OpenLigaDB.
 
@@ -43,7 +43,7 @@ Kein Vereinsportal von der Stange: Es ist der eigene Raum eines kleinen, lokalen
 ## Evidence on Hand
 
 - Logo: `assets/fanclub-logo.jpeg` (640×640).
-- Kontakt: bottwartal.borussen09@web.de; Kicktipp: kicktipp.de/bottwartal-borussen.
+- Kontakt: bottwartal.borussen09@web.de.
 - Keine Fotos, Mitgliederzahlen, Gründungsjahre oder Zitate vorhanden: nichts davon erfinden.
 - Impressum und Datenschutz enthalten noch Platzhalter (VORNAME NACHNAME usw.), die der Verein ausfüllen muss.
 
