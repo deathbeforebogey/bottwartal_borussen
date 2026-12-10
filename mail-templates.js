@@ -152,6 +152,37 @@ const joinRequestMail = ({ name, email, message, siteUrl, receivedAt = new Date(
   };
 };
 
+// Nachricht aus dem Kontaktformular (kontakt.html). Antworten geht direkt an die Person.
+const contactMail = ({ name, email, message, siteUrl, receivedAt = new Date() }) => {
+  const subject = `Kontaktformular: Nachricht von ${name}`;
+
+  const text = [
+    `${name} (${email}) hat über das Kontaktformular geschrieben.`,
+    `Eingegangen: ${formatDate(receivedAt)}`,
+    `\nNachricht:\n${message}`,
+    "\nAuf diese Mail antworten schreibt direkt an die Person.",
+  ].join("\n");
+
+  const body = `
+    <p style="margin:0 0 8px; font-size:13px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:${COLORS.muted};">Kontaktformular</p>
+    <h1 class="title" style="margin:0; font-family:${FONT_DISPLAY}; font-weight:400; font-size:40px; line-height:1.05; text-transform:uppercase; color:${COLORS.black};">Nachricht von ${escapeHtml(name)}</h1>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px; font-family:${FONT_UI};">
+      ${detailRow("Name", `<strong>${escapeHtml(name)}</strong>`)}
+      ${detailRow("E-Mail", `<a href="mailto:${escapeHtml(email)}" style="color:${COLORS.text};">${escapeHtml(email)}</a>`)}
+      ${detailRow("Eingegangen", escapeHtml(formatDate(receivedAt)))}
+    </table>
+    <div style="margin-top:20px; padding:16px 18px; border-left:4px solid ${COLORS.yellow}; background:${COLORS.paper}; border-radius:0 8px 8px 0; font-size:15px; line-height:1.55; color:${COLORS.text}; white-space:pre-line;">${escapeHtml(message)}</div>
+    <p style="margin:24px 0 0; font-size:13px; line-height:1.5; color:${COLORS.muted};">
+      Wer auf diese Mail antwortet, schreibt direkt an ${escapeHtml(name)}.
+    </p>`;
+
+  return {
+    subject,
+    text,
+    html: layout({ siteUrl, preheader: `${name} (${email}): ${message.slice(0, 80)}`, title: subject, body }),
+  };
+};
+
 // --- Mails rund um Tickets und Fahrten ---------------------------------------------
 //
 // Alle folgenden Mails nutzen dasselbe Gerüst: kleine Überschrift, großer Titel, ein Satz,
@@ -226,4 +257,4 @@ const listTable = (columns, rows) => {
   return { html, text };
 };
 
-module.exports = { joinRequestMail, accountDeletedMail, notice, listTable, escapeHtml };
+module.exports = { joinRequestMail, contactMail, accountDeletedMail, notice, listTable, escapeHtml };

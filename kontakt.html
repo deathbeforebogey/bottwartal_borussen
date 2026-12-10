@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/jpeg" href="/assets/fanclub-logo.jpeg" />
+    <link rel="apple-touch-icon" href="/assets/fanclub-logo.jpeg" />
+    <title>Kontakt | Bottwartal Borussen</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="site-header" data-header>
+      <a class="brand" href="/" aria-label="Bottwartal Borussen – Startseite">
+        <img src="/assets/fanclub-logo.jpeg" alt="" width="44" height="44" />
+        <span class="brand-text">
+          <strong>Bottwartal Borussen</strong>
+          <small>BVB-Fanclub</small>
+        </span>
+      </a>
+
+      <button
+        class="menu-button"
+        type="button"
+        data-menu-button
+        aria-label="Navigation öffnen"
+        aria-expanded="false"
+        aria-controls="hauptnavigation"
+      >
+        <span></span><span></span>
+      </button>
+
+      <nav id="hauptnavigation" class="site-nav" data-nav aria-label="Hauptnavigation">
+        <a href="/#fanclub">Fanclub</a>
+        <a href="/spielplan">Spielplan</a>
+        <a href="/#intern">Für Mitglieder</a>
+        <a href="/#aktuelles">Aktuelles</a>
+        <a href="/login.html" class="nav-login">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+            <path d="M12 12.25a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5Z" />
+            <path d="M4.25 20.25c.74-3.45 3.75-5.75 7.75-5.75s7.01 2.3 7.75 5.75" />
+          </svg>
+          Login
+        </a>
+        <a class="button button-yellow nav-cta" href="/#mitglied">Mitglied werden</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="section section-yellow" aria-labelledby="contact-title">
+        <div class="join">
+          <h1 id="contact-title" class="join-title">Schreib uns</h1>
+          <p class="lead">
+            Frage zum Fanclub, zu Fahrten oder Tickets? Schick uns eine Nachricht, wir antworten dir per Mail.
+          </p>
+
+          <form class="join-form" data-contact-form novalidate>
+            <div class="join-fields">
+              <div class="field">
+                <label for="contact-name">Name</label>
+                <input id="contact-name" name="name" autocomplete="name" maxlength="40" required />
+              </div>
+              <div class="field">
+                <label for="contact-email">E-Mail</label>
+                <input id="contact-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="contact-message">Nachricht</label>
+              <textarea id="contact-message" name="message" rows="6" maxlength="2000" required></textarea>
+            </div>
+            <!-- Falle für Spam-Bots: für Menschen unsichtbar -->
+            <div class="join-trap" aria-hidden="true">
+              <label for="contact-website">Website</label>
+              <input id="contact-website" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <p class="join-note">
+              Deine Nachricht geht per Mail an den Fanclub und wird auf der Website nicht gespeichert.
+              Mehr dazu im <a href="/datenschutz.html">Datenschutz</a>.
+            </p>
+            <p class="form-message is-error" data-contact-message role="alert"></p>
+            <div class="actions">
+              <button class="button button-black" type="submit">Nachricht senden</button>
+            </div>
+          </form>
+
+          <div class="join-done" data-contact-done tabindex="-1" hidden>
+            <p class="join-done-title">Danke, deine Nachricht ist da!</p>
+            <p>Wir melden uns so bald wie möglich bei dir.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>© 2026 Bottwartal Borussen</span>
+      <nav aria-label="Rechtliches">
+        <a href="/kontakt.html">Kontakt</a>
+        <a href="/impressum.html">Impressum</a>
+        <a href="/datenschutz.html">Datenschutz</a>
+      </nav>
+    </footer>
+    <script src="/nav.js" defer></script>
+    <script src="/kontakt.js" defer></script>
+  </body>
+</html>

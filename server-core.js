@@ -11,7 +11,7 @@ const {
   isSupabaseUnavailable,
 } = require("./utils/supabase-node");
 const { log } = require("./utils/log");
-const { joinRequestMail, accountDeletedMail } = require("./mail-templates");
+const { joinRequestMail, contactMail, accountDeletedMail } = require("./mail-templates");
 const { sendMail, notifyAddresses } = require("./utils/mailer");
 const { TICKETSHOP_URL } = require("./utils/presale");
 const { berlinLocalToIso, isoToBerlinLocal } = require("./utils/time");
@@ -510,6 +510,9 @@ const joinRequestsByIp = createLimiter("join-ip", 5, 60 * 60 * 1000);
 // Höchstens 20 Antrags-Mails am Tag, egal von wie vielen IPs: Das Postfach des Fanclubs
 // lässt sich so nicht fluten. Weitere Anträge landen trotzdem im Adminbereich.
 const joinMailsPerDay = createLimiter("join-mail", 20, 24 * 60 * 60 * 1000);
+// Kontaktformular: höchstens 5 Nachrichten je IP und Stunde, 30 Mails am Tag insgesamt.
+const contactByIp = createLimiter("contact-ip", 5, 60 * 60 * 1000);
+const contactMailsPerDay = createLimiter("contact-mail", 30, 24 * 60 * 60 * 1000);
 
 const getRequestId = (pathname, suffix = "") => {
   const match = pathname.match(new RegExp(`^/api/admin/requests/([^/]+)${suffix}$`));
@@ -1419,6 +1422,59 @@ const handleApi = async (request, response, pathname) => {
     return true;
   }
 
+  // Kontaktformular: wird nicht gespeichert, nur per Mail an den Fanclub geschickt.
+  if (pathname === "/api/site/contact" && request.method === "POST") {
+    const body = await readJsonBody(request);
+
+    if (String(body.website || "").trim()) {
+      log("warn", "Kontaktnachricht von Bot verworfen");
+      sendJson(response, 200, { ok: true });
+      return true;
+    }
+
+    const name = cleanDisplayName(body.name);
+    const email = String(body.email || "").trim().toLowerCase();
+    const message = String(body.message || "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 2000);
+
+    if (name.length < 2) {
+      sendJson(response, 400, { error: "Bitte gib deinen Namen an." });
+      return true;
+    }
+
+    if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+      sendJson(response, 400, { error: "Bitte gib eine gültige E-Mail-Adresse an." });
+      return true;
+    }
+
+    if (message.length < 10) {
+      sendJson(response, 400, { error: "Bitte schreib uns ein paar Worte mehr." });
+      return true;
+    }
+
+    if (await contactByIp.hit(getClientIp(request))) {
+      sendJson(response, 429, { error: "Zu viele Nachrichten. Bitte versuch es später noch einmal." });
+      return true;
+    }
+
+    if (await contactMailsPerDay.hit("all")) {
+      log("warn", "Kontaktnachricht abgewiesen (Tagesgrenze erreicht)", { email: maskEmail(email) });
+      sendJson(response, 429, { error: "Heute sind schon sehr viele Nachrichten eingegangen. Bitte versuch es morgen noch einmal." });
+      return true;
+    }
+
+    // Die Nachricht wird nirgends gespeichert: Klappt der Versand nicht, ehrlich einen Fehler melden.
+    const sent = await sendMail({ to: notifyAddresses(), replyTo: email, ...contactMail({ name, email, message, siteUrl: getSiteOrigin(request) }) });
+
+    if (!sent) {
+      sendJson(response, 503, { error: "Deine Nachricht konnte gerade nicht verschickt werden. Bitte versuch es später noch einmal." });
+      return true;
+    }
+
+    log("info", "Kontaktnachricht verschickt", { email: maskEmail(email) });
+    sendJson(response, 200, { ok: true });
+    return true;
+  }
+
   // Einladungs- oder Zurücksetzen-Link prüfen, bevor das Formular erscheint.
   if (pathname === "/api/account/link" && (request.method === "POST" || request.method === "PUT")) {
     const body = await readJsonBody(request);
@@ -2070,6 +2126,8 @@ const PUBLIC_FILES = new Set([
   "/admin.html",
   "/impressum.html",
   "/datenschutz.html",
+  "/kontakt.html",
+  "/kontakt.js",
   "/404.html",
   "/spielplan.html",
   "/willkommen.html",

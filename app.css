@@ -2707,6 +2707,25 @@ input[type="checkbox"] {
   font-weight: 600;
 }
 
+.legal-section ul {
+  margin-top: 10px;
+  padding-left: 1.25em;
+  color: var(--on-light-muted);
+  line-height: 1.7;
+  max-width: 68ch;
+}
+
+.legal-section strong {
+  color: var(--on-light);
+}
+
+/* Noch offene Angaben: fallen auf, bis sie ausgefüllt sind. */
+.legal-todo {
+  background: var(--yellow);
+  color: var(--black);
+  padding: 0 4px;
+}
+
 /* --- 404 ------------------------------------------------------------------------- */
 
 .page-404 {
