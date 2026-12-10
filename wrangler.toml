@@ -16,8 +16,12 @@ not_found_handling = "none"
 [vars]
 NODE_ENV = "production"
 # Adresse der Seite für Links in automatischen Mails (Cron kennt keine Anfrage-Adresse).
-# Nach dem Umzug auf die eigene Domain hier eintragen, z. B. "https://www.bottwartal-borussen.de".
+# Nach dem Umzug auf die eigene Domain hier eintragen: "https://bottwartal-borussen.com".
+# Solange die Seite noch unter workers.dev läuft, leer lassen.
 SITE_URL = ""
+# Absender aller Mails (Domain bei Resend verifiziert, Region eu-west-1) und Antwortadresse.
+NOTIFY_FROM = "Bottwartal Borussen <no-reply@bottwartal-borussen.com>"
+NOTIFY_REPLY_TO = "bottwartalborussen@icloud.com"
 # "test": alle Mails gehen nur an NOTIFY_EMAIL (Betreff zeigt den eigentlichen Empfänger).
 # Erst auf "live" stellen, wenn Mitglieder echte Mails bekommen sollen.
 MAIL_MODE = "test"

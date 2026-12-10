@@ -51,7 +51,8 @@ const toResend = (message) => ({
   subject: message.subject,
   text: message.text,
   ...(message.html ? { html: message.html } : {}),
-  ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+  // Absender ist no-reply@: Antworten landen ohne eigenes replyTo beim Fanclub-Postfach.
+  ...(message.replyTo || process.env.NOTIFY_REPLY_TO ? { reply_to: message.replyTo || process.env.NOTIFY_REPLY_TO } : {}),
   ...(message.attachments?.length
     ? {
         attachments: message.attachments.map((file) => ({
