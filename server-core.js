@@ -1527,7 +1527,6 @@ const handleApi = async (request, response, pathname) => {
             functions: staff.functions,
             areas: staff.areas,
             canManage: isAdminUser(user) || staff.areas.length > 0,
-            memberSince: user.created_at,
           }
         : null,
     });
@@ -1817,22 +1816,18 @@ const handleApi = async (request, response, pathname) => {
     return true;
   }
 
-  // Mitgliederliste: nur Anzeigename und Beitrittsdatum, keine E-Mail-Adressen.
+  // Mitgliederliste: Anzeigename, Aufgaben und Fanclub-Angaben aus dem Profil, keine E-Mail-Adressen.
   if (pathname === "/api/member/roster" && request.method === "GET") {
     const auth = await requireMember(request, response);
     if (!auth) return true;
 
-    // Aufgaben (Vorstand, Ticketwart …) mit anzeigen; vor Migration 002 gibt es die Spalte noch nicht.
-    let { data, error } = await auth.supabase
-      .from("profiles")
-      .select("id, display_name, created_at, functions")
-      .order("display_name", { ascending: true });
-
-    if (error) {
-      ({ data, error } = await auth.supabase
-        .from("profiles")
-        .select("id, display_name, created_at")
-        .order("display_name", { ascending: true }));
+    // Ältere Datenbanken haben die neueren Spalten noch nicht: dann mit weniger Angaben.
+    const columnSets = ["id, display_name, functions, club_since, founding_member", "id, display_name, functions", "id, display_name"];
+    let data = null;
+    let error = null;
+    for (const columns of columnSets) {
+      ({ data, error } = await auth.supabase.from("profiles").select(columns).order("display_name", { ascending: true }));
+      if (!error) break;
     }
 
     if (error) {
@@ -1847,7 +1842,8 @@ const handleApi = async (request, response, pathname) => {
       data.map((profile) => ({
         name: profile.display_name,
         functions: (profile.functions || []).map((fn) => org.FUNCTION_LABELS[fn]).filter(Boolean),
-        memberSince: profile.created_at,
+        clubSince: profile.club_since || null,
+        foundingMember: Boolean(profile.founding_member),
         isMe: profile.id === auth.user.id,
       }))
     );
@@ -1866,6 +1862,15 @@ const handleApi = async (request, response, pathname) => {
       return true;
     }
 
+    // Beitrittsjahr im Fanclub: leer oder ein Jahr bis heute.
+    const rawSince = String(body.clubSince ?? "").trim();
+    const clubSince = rawSince ? Number(rawSince) : null;
+    if (clubSince !== null && (!Number.isInteger(clubSince) || clubSince < 1900 || clubSince > new Date().getFullYear())) {
+      sendJson(response, 400, { error: "Bitte ein gültiges Jahr für „Mitglied seit“ eintragen." });
+      return true;
+    }
+    const foundingMember = Boolean(body.foundingMember);
+
     const { error } = await auth.supabase.auth.updateUser({ data: { display_name: displayName } });
 
     if (error) {
@@ -1874,10 +1879,21 @@ const handleApi = async (request, response, pathname) => {
       return true;
     }
 
-    // Mit der Session des Mitglieds: RLS erlaubt nur die eigenen Zeilen.
+    // Mit der Session des Mitglieds: RLS und Spaltenrechte erlauben nur die eigenen Angaben.
     await syncDisplayName(auth.supabase, auth.user.id, displayName);
+    const { error: clubError } = await auth.supabase
+      .from("profiles")
+      .update({ club_since: clubSince, founding_member: foundingMember, updated_at: new Date().toISOString() })
+      .eq("id", auth.user.id);
+
+    if (clubError) {
+      log("error", "Fanclub-Angaben konnten nicht gespeichert werden", { error: clubError.message });
+      sendJson(response, 500, { error: "Name gespeichert, „Mitglied seit“ aber nicht. Ist Migration 009 eingespielt?" });
+      return true;
+    }
+
     log("info", "Profil geändert", { user: auth.user.id.slice(0, 8) });
-    sendJson(response, 200, { displayName });
+    sendJson(response, 200, { displayName, clubSince, foundingMember });
     return true;
   }
 

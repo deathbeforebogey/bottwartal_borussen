@@ -29,7 +29,7 @@ const RSVP = {
 };
 
 // presaleTerms: anstehende BVB-Vorverkaufsstarts, kommen aus members-org.js dazu.
-const state = { session: null, terms: [], termsLoaded: false, presaleTerms: [], roster: [] };
+const state = { session: null, terms: [], termsLoaded: false, presaleTerms: [], roster: [], me: null };
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // --- Hilfsfunktionen --------------------------------------------------------------
@@ -67,9 +67,6 @@ const relativeDay = (isoDate) => {
 
 const weekday = (isoDate) =>
   new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: "UTC" }).format(new Date(`${isoDate}T12:00:00Z`));
-
-const monthYear = (value) =>
-  new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" }).format(new Date(value));
 
 const shortDate = (value) =>
   new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
@@ -450,9 +447,20 @@ const loadNews = async () => {
 
 // --- Mitglieder -------------------------------------------------------------------
 
+// Erst Vorstand und Ämter, dann Gründungsmitglieder, dann alle anderen; jeweils nach Name.
+const rosterRank = (member) => (member.functions?.length ? 0 : member.foundingMember ? 1 : 2);
+
+const rosterTags = (member) =>
+  [
+    ...(member.functions || []).map((label) => `<span class="roster-tag is-role">${escapeHtml(label)}</span>`),
+    member.foundingMember ? '<span class="roster-tag is-founder">Gründungsmitglied</span>' : "",
+  ].join("");
+
 const renderRoster = () => {
   const query = els.rosterSearch.value.trim().toLowerCase();
-  const list = state.roster.filter((member) => member.name.toLowerCase().includes(query));
+  const list = state.roster
+    .filter((member) => member.name.toLowerCase().includes(query))
+    .sort((a, b) => rosterRank(a) - rosterRank(b) || a.name.localeCompare(b.name, "de"));
 
   els.rosterCount.textContent = `${state.roster.length} ${state.roster.length === 1 ? "Mitglied" : "Mitglieder"} bei den Bottwartal Borussen`;
 
@@ -462,23 +470,27 @@ const renderRoster = () => {
   }
 
   els.roster.innerHTML = list
-    .map(
-      (member) => `
+    .map((member) => {
+      const tags = rosterTags(member);
+      return `
         <li class="roster-item${member.isMe ? " is-me" : ""}">
           <span class="avatar avatar-lg${member.isMe ? " is-me" : ""}" aria-hidden="true">${escapeHtml(initials(member.name))}</span>
-          <span>
+          <span class="roster-body">
             <strong>${escapeHtml(member.name)}${member.isMe ? ' <span class="muted">(du)</span>' : ""}</strong>
-            <span class="muted">${member.functions?.length ? `${escapeHtml(member.functions.join(", "))} · ` : ""}dabei seit ${escapeHtml(monthYear(member.memberSince))}</span>
+            ${member.clubSince ? `<span class="muted">Mitglied seit ${escapeHtml(member.clubSince)}</span>` : ""}
+            ${tags ? `<span class="roster-tags">${tags}</span>` : ""}
           </span>
-        </li>`
-    )
+        </li>`;
+    })
     .join("");
 };
 
 const loadRoster = async () => {
   try {
     state.roster = await api("/api/member/roster");
+    state.me = state.roster.find((member) => member.isMe) || null;
     renderRoster();
+    renderProfile();
   } catch (error) {
     els.rosterCount.textContent = "";
     els.roster.innerHTML = `<li class="roster-empty">${escapeHtml(error.message)}</li>`;
@@ -492,13 +504,19 @@ els.rosterSearch.addEventListener("input", renderRoster);
 const renderProfile = () => {
   const { session } = state;
   $("[data-card-name]").textContent = session.displayName;
-  $("[data-card-since]").textContent = session.memberSince ? monthYear(session.memberSince) : "–";
+  const me = state.me;
+  $("[data-card-since]").textContent = me?.clubSince ? `${me.clubSince}${me.foundingMember ? " · Gründungsmitglied" : ""}` : me?.foundingMember ? "Gründungsmitglied" : "–";
   $("[data-card-season]").textContent = currentSeason();
   const roleLabels = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
   $("[data-card-role]").textContent =
     (session.functions || []).map((fn) => roleLabels[fn]).filter(Boolean).join(", ") || (session.isAdmin ? "Admin" : "Mitglied");
   $("[data-profile-email]").textContent = session.email;
   els.profileForm.elements.displayName.value = session.displayName;
+  els.profileForm.elements.clubSince.max = String(new Date().getFullYear());
+  if (me) {
+    els.profileForm.elements.clubSince.value = me.clubSince || "";
+    els.profileForm.elements.foundingMember.checked = me.foundingMember;
+  }
 };
 
 const renderMyRsvps = () => {
@@ -563,12 +581,17 @@ els.profileForm.addEventListener("submit", (event) => {
 
   withBusy(els.profileForm, async () => {
     try {
-      const result = await api("/api/member/profile", { method: "PUT", body: JSON.stringify({ displayName }) });
+      const form = els.profileForm.elements;
+      const result = await api("/api/member/profile", {
+        method: "PUT",
+        body: JSON.stringify({ displayName, clubSince: form.clubSince.value, foundingMember: form.foundingMember.checked }),
+      });
       state.session.displayName = result.displayName;
+      if (state.me) Object.assign(state.me, { clubSince: result.clubSince, foundingMember: result.foundingMember });
       formMessage(els.profileForm, "");
       renderProfile();
       renderGreeting();
-      toast("Name gespeichert.");
+      toast("Profil gespeichert.");
       loadRoster();
       loadTerms();
     } catch (error) {

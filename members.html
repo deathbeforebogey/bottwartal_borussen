@@ -288,19 +288,25 @@
 
           <div class="profile-forms">
             <form class="panel form" data-profile-form novalidate>
-              <h2>Anzeigename</h2>
+              <h2>Dein Profil</h2>
               <p class="muted">Erscheint in der Mitgliederliste und bei deinen Zusagen.</p>
               <div class="field">
                 <label for="displayName">Name</label>
                 <input id="displayName" name="displayName" autocomplete="nickname" minlength="2" maxlength="40" required />
               </div>
               <div class="field">
+                <label for="clubSince">Mitglied im Fanclub seit <span class="muted">(Jahr)</span></label>
+                <input id="clubSince" name="clubSince" type="number" inputmode="numeric" min="1900" step="1" placeholder="z. B. 2015" autocomplete="off" />
+              </div>
+              <label class="check-field"><input type="checkbox" name="foundingMember" /> Ich bin Gründungsmitglied</label>
+              <p class="hint">Aufgaben wie Vorstand oder Ticketwart trägt der Admin ein.</p>
+              <div class="field">
                 <span class="label">E-Mail</span>
                 <p class="readonly" data-profile-email>–</p>
                 <p class="hint">Deine E-Mail sehen nur du und der Vorstand. Ändern kann sie der Vorstand.</p>
               </div>
               <p class="form-message" data-form-message role="status"></p>
-              <button class="button button-yellow" type="submit">Name speichern</button>
+              <button class="button button-yellow" type="submit">Profil speichern</button>
             </form>
 
             <form class="panel form" data-details-form novalidate>

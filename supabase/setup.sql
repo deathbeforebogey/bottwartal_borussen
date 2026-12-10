@@ -2,7 +2,7 @@
 -- NICHT VON HAND ÄNDERN: entsteht mit "npm run db:bundle" aus supabase/migrations/.
 -- Im Supabase Dashboard unter "SQL Editor" einfügen und ausführen.
 -- Kann gefahrlos mehrfach ausgeführt werden: Bestehende Daten bleiben erhalten.
--- Enthält: 001_base.sql, 002_members_and_roles.sql, 003_games_tickets_trips.sql, 004_checkins_points.sql, 005_fees_polls_push.sql, 006_presales.sql, 007_free_plan_limits.sql, 008_one_ticket_default.sql
+-- Enthält: 001_base.sql, 002_members_and_roles.sql, 003_games_tickets_trips.sql, 004_checkins_points.sql, 005_fees_polls_push.sql, 006_presales.sql, 007_free_plan_limits.sql, 008_one_ticket_default.sql, 009_club_membership.sql
 
 -- ============================================================
 -- 001_base.sql
@@ -950,3 +950,27 @@ insert into public.schema_migrations (version) values ('007_free_plan_limits') o
 alter table public.ticket_rounds alter column max_per_member set default 1;
 
 insert into public.schema_migrations (version) values ('008_one_ticket_default') on conflict (version) do nothing;
+
+-- ============================================================
+-- 009_club_membership.sql
+-- ============================================================
+
+-- 009 Fanclub-Mitgliedschaft im Profil: Beitrittsjahr und Gründungsmitglied.
+-- Beides trägt das Mitglied selbst im Profil ein. Aufgaben (Vorstand …) bleiben beim Admin.
+
+alter table public.profiles add column if not exists club_since smallint;
+alter table public.profiles add column if not exists founding_member boolean not null default false;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'profiles_club_since_check') then
+    alter table public.profiles
+      add constraint profiles_club_since_check check (club_since is null or club_since between 1900 and 2100);
+  end if;
+end;
+$$;
+
+-- Mitglieder dürfen Name, Beitrittsjahr und Gründungsmitglied ändern, nicht ihre Aufgaben.
+grant update (display_name, updated_at, club_since, founding_member) on public.profiles to authenticated;
+
+insert into public.schema_migrations (version) values ('009_club_membership') on conflict (version) do nothing;

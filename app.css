@@ -1933,6 +1933,35 @@ input[type="checkbox"] {
   font-size: 0.86rem;
 }
 
+.roster-body {
+  min-width: 0;
+}
+
+.roster-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.roster-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.roster-tag.is-role {
+  background: var(--yellow);
+  color: var(--black);
+}
+
+.roster-tag.is-founder {
+  border: 1px solid var(--line-strong);
+  color: var(--on-dark);
+}
+
 .roster-empty {
   grid-column: 1 / -1;
   color: var(--on-dark-muted);
