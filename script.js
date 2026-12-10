@@ -115,3 +115,64 @@ const loadArticles = async () => {
 loadSiteContent();
 loadSiteSections();
 loadArticles();
+
+// Antrag "Mitglied werden"
+const joinForm = document.querySelector("[data-join-form]");
+
+if (joinForm) {
+  const joinMessage = joinForm.querySelector("[data-join-message]");
+  const joinButton = joinForm.querySelector("button[type=submit]");
+  const joinDone = document.querySelector("[data-join-done]");
+
+  joinForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    joinMessage.textContent = "";
+
+    const name = joinForm.elements.name.value.trim();
+    const email = joinForm.elements.email.value.trim();
+
+    if (name.length < 2) {
+      joinMessage.textContent = "Bitte gib deinen Namen an.";
+      joinForm.elements.name.focus();
+      return;
+    }
+
+    if (!joinForm.elements.email.checkValidity() || !email) {
+      joinMessage.textContent = "Bitte gib eine gültige E-Mail-Adresse an.";
+      joinForm.elements.email.focus();
+      return;
+    }
+
+    joinButton.disabled = true;
+    joinButton.setAttribute("aria-busy", "true");
+    joinButton.textContent = "Wird gesendet …";
+
+    try {
+      const response = await fetch("/api/site/join-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          message: joinForm.elements.message.value,
+          website: joinForm.elements.website.value,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Senden hat nicht geklappt. Bitte versuch es später noch einmal.");
+      }
+
+      joinForm.hidden = true;
+      joinDone.hidden = false;
+      joinDone.focus();
+    } catch (error) {
+      joinMessage.textContent =
+        error instanceof TypeError ? "Keine Verbindung zum Server. Bitte prüfe dein Internet." : error.message;
+      joinButton.disabled = false;
+      joinButton.removeAttribute("aria-busy");
+      joinButton.textContent = "Antrag senden";
+    }
+  });
+}

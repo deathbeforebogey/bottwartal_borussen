@@ -261,6 +261,20 @@ button {
   border-color: var(--yellow);
 }
 
+.button-danger {
+  border-color: var(--alert);
+  background: transparent;
+  color: var(--error-text);
+}
+
+.button-danger:hover {
+  background: var(--no-bg);
+}
+
+.danger-zone {
+  border-color: var(--no-bg);
+}
+
 .button-small {
   min-height: 44px;
   padding: 0 14px;
@@ -891,6 +905,88 @@ details.more summary {
   color: var(--on-yellow-muted);
 }
 
+/* Antrag "Mitglied werden" auf gelber Fläche */
+.join-form {
+  display: grid;
+  gap: 18px;
+  max-width: 720px;
+  margin-top: 36px;
+}
+
+.join-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+
+.join-form .field label {
+  color: var(--black);
+}
+
+.join-form .optional {
+  font-weight: 400;
+  color: var(--on-yellow-muted);
+}
+
+.join-form input,
+.join-form textarea {
+  border-color: var(--black);
+}
+
+.join-form input:focus-visible,
+.join-form textarea:focus-visible {
+  border-color: var(--black);
+  box-shadow: 0 0 0 3px rgb(0 0 0 / 0.35);
+}
+
+.join-form .form-message.is-error {
+  color: #8a1500;
+}
+
+.join-form .actions {
+  margin-top: 4px;
+}
+
+.join-note {
+  color: var(--on-yellow-muted);
+  font-size: 0.88rem;
+}
+
+.join-note a,
+.join-done a {
+  color: var(--black);
+  font-weight: 600;
+}
+
+.join-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.join-done {
+  max-width: 640px;
+  margin-top: 36px;
+  padding: 24px;
+  border: 2px solid var(--black);
+  border-radius: var(--radius);
+  color: var(--on-yellow-muted);
+  line-height: 1.6;
+}
+
+.join-done:focus {
+  outline: none;
+}
+
+.join-done-title {
+  margin-bottom: 6px;
+  color: var(--black);
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
 .join-mail {
   display: inline-block;
   margin: 32px 0 28px;
@@ -1008,6 +1104,8 @@ input[type="password"],
 input[type="search"],
 input[type="number"],
 input[type="date"],
+input[type="datetime-local"],
+input[type="tel"],
 input:not([type]),
 textarea,
 select {
@@ -1835,6 +1933,35 @@ input[type="checkbox"] {
   font-size: 0.86rem;
 }
 
+.roster-body {
+  min-width: 0;
+}
+
+.roster-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.roster-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.roster-tag.is-role {
+  background: var(--yellow);
+  color: var(--black);
+}
+
+.roster-tag.is-founder {
+  border: 1px solid var(--line-strong);
+  color: var(--on-dark);
+}
+
 .roster-empty {
   grid-column: 1 / -1;
   color: var(--on-dark-muted);
@@ -2122,6 +2249,18 @@ input[type="checkbox"] {
   color: var(--on-dark);
 }
 
+.admin-tabs a[aria-current="page"] {
+  background: var(--yellow);
+  color: var(--black);
+}
+
+/* Symbole nur in der Seitenleiste am Desktop; oben in der Leiste kosten sie zu viel Platz. */
+.admin-tabs .icon {
+  display: none;
+  width: 20px;
+  height: 20px;
+}
+
 .admin-main {
   max-width: 1240px;
   margin: 0 auto;
@@ -2198,7 +2337,9 @@ input[type="checkbox"] {
 
 .admin-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
@@ -2264,6 +2405,85 @@ input[type="checkbox"] {
 
 .admin-empty {
   color: var(--on-dark-muted);
+}
+
+.admin-row-note {
+  margin-top: 8px;
+  color: var(--on-dark);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Zahl offener Anfragen im Tab */
+.tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--black);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-tabs a[aria-current="page"] .tab-count {
+  background: var(--black);
+  color: var(--yellow);
+}
+
+/* Fenster mit dem Einladungslink */
+.invite-dialog {
+  width: min(560px, calc(100vw - 32px));
+  margin: auto;
+  padding: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  color: var(--on-dark);
+  box-shadow: var(--shadow-lift);
+}
+
+.invite-dialog::backdrop {
+  background: rgb(0 0 0 / 0.7);
+}
+
+.invite-dialog h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 2rem;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.invite-dialog > p {
+  margin-top: 10px;
+  color: var(--on-dark-muted);
+  line-height: 1.5;
+}
+
+.invite-message {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.invite-message textarea {
+  font-size: 0.92rem;
+}
+
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
 }
 
 /* --- Rechtliche Seiten ----------------------------------------------------------- */
@@ -2489,7 +2709,7 @@ input[type="checkbox"] {
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 0;
     margin: 0;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
@@ -2670,7 +2890,8 @@ input[type="checkbox"] {
   }
 
   .admin-row {
-    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   }
 
   .admin-row > div {
@@ -3668,6 +3889,105 @@ input[type="checkbox"] {
   .term {
     scroll-margin-top: 32px;
   }
+
+  /* Verwaltung: gleiche Seitenleiste wie im Mitgliederbereich. */
+  .page-admin {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    align-items: start;
+    min-height: 100vh;
+    background: linear-gradient(to right, var(--black) 251px, var(--line) 251px 252px, var(--ink) 252px);
+  }
+
+  .page-admin .app-header {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 32px;
+    height: 100vh;
+    height: 100dvh;
+    padding: 24px 16px;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .page-admin .app-header .brand {
+    padding: 0 8px;
+  }
+
+  .page-admin .admin-tabs {
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    overflow: visible;
+  }
+
+  .page-admin .admin-tabs a {
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 14px;
+    font-size: 0.95rem;
+  }
+
+  .page-admin .admin-tabs .icon {
+    display: block;
+  }
+
+  .page-admin .app-actions {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: auto;
+  }
+
+  .page-admin .admin-main {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    max-width: 1360px;
+    margin: 0;
+    padding: 48px clamp(32px, 4vw, 72px) 96px;
+  }
+
+  .page-admin .view-head h1 {
+    font-size: 3.5rem;
+  }
+
+  /* Formular links, Liste rechts, beide in voller Breite des Inhaltsbereichs. */
+  .admin-section {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px 48px;
+    padding: 36px;
+  }
+
+  .admin-section h2 {
+    font-size: 2.5rem;
+  }
+
+  #texte .admin-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 28px;
+  }
+
+  #texte .admin-form .button {
+    justify-self: start;
+  }
+
+  /* Speichern und Neu nebeneinander in normaler Breite statt als Balken untereinander. */
+  .admin-section:not(#texte) .admin-form {
+    grid-template-columns: max-content max-content minmax(0, 1fr);
+    column-gap: 10px;
+  }
+
+  .admin-section:not(#texte) .admin-form > :not(.button) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-section:not(#texte) .admin-form > .button {
+    min-width: 140px;
+    margin-top: 6px;
+  }
 }
 
 /* Breite Bildschirme: Antwort links, wer kommt rechts daneben statt darunter. */
@@ -3705,4 +4025,584 @@ input[type="checkbox"] {
   .dash {
     gap: 32px;
   }
+}
+
+/* --- Tickets, Fahrten, Check-in, Abstimmungen (members-org.js) -------------------- */
+
+.game-list {
+  display: grid;
+  gap: 16px;
+}
+
+.game.is-special {
+  border-color: var(--yellow);
+}
+
+.org-block {
+  display: grid;
+  gap: 10px;
+  max-width: 680px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.org-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.org-block-head h4 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.org-meta {
+  color: var(--on-dark-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.org-notes {
+  padding: 10px 14px;
+  border-left: 3px solid var(--yellow);
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  background: var(--ink);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.org-state {
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.org-state.is-good strong {
+  color: var(--yellow);
+}
+
+.org-state.is-wait strong {
+  color: var(--on-dark);
+}
+
+.org-sub {
+  margin-top: 14px;
+  color: var(--on-dark-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.org-form {
+  display: grid;
+  gap: 12px;
+}
+
+.org-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.org-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.org-form-row > label {
+  min-width: 110px;
+}
+
+.org-form-row > .grow {
+  flex: 1 1 220px;
+}
+
+.org-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkin {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 18px;
+}
+
+.checkin .button .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.checkin-panel {
+  border-color: var(--yellow);
+}
+
+.checkin-panel .checkin {
+  margin-top: 8px;
+}
+
+.org-teaser {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.org-teaser a {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  color: var(--on-dark);
+  text-decoration: none;
+  transition: border-color 160ms ease;
+}
+
+.org-teaser a:hover {
+  border-color: var(--yellow);
+}
+
+.org-teaser .muted {
+  font-size: 0.85rem;
+}
+
+.polls {
+  display: grid;
+  gap: 18px;
+}
+
+.poll + .poll {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.poll h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.poll-form {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 10px;
+}
+
+.poll-form fieldset {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 0;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.check-field input {
+  flex: none;
+  accent-color: var(--yellow);
+}
+
+input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--yellow);
+}
+
+.poll-results {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 8px;
+  list-style: none;
+}
+
+.poll-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.92rem;
+}
+
+.poll-bar {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.poll-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--line-strong);
+}
+
+.poll-results .is-mine .poll-bar span {
+  background: var(--yellow);
+}
+
+.points-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.points-total strong {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 3rem;
+  line-height: 1;
+  color: var(--yellow);
+}
+
+.points-total span {
+  color: var(--on-dark-muted);
+}
+
+.points-log {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-left: 0;
+  list-style-position: inside;
+}
+
+.points-log li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.points-log li.is-mine {
+  color: var(--yellow);
+}
+
+/* --- Verwaltung: Tickets, Fahrten, Punkte, Beiträge (admin-org.js) ---------------- */
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+
+.admin-toolbar .check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 0.92rem;
+}
+
+.admin-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-form h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.admin-stack {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+
+.admin-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.admin-inline select {
+  width: auto;
+  min-height: 44px;
+}
+
+.check-group {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.check-group legend {
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.check-group .check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  font-weight: 500;
+}
+
+.check-group .muted {
+  font-size: 0.8rem;
+}
+
+.org-detail {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--ink);
+}
+
+.org-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.org-detail-head h3 {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.org-detail-head .admin-toolbar {
+  margin-top: 0;
+}
+
+.org-table-wrap {
+  overflow-x: auto;
+}
+
+.org-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.org-table th,
+.org-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.org-table td:last-child {
+  white-space: normal;
+  min-width: 160px;
+}
+
+.org-table th {
+  color: var(--on-dark-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.org-table input[type="number"] {
+  width: 72px;
+  min-height: 40px;
+  padding: 6px 8px;
+}
+
+.org-table select {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 8px;
+}
+
+.org-table tr.is-allocated td:nth-child(2),
+.org-table tr.is-registered td:first-child {
+  color: var(--yellow);
+  font-weight: 600;
+}
+
+.org-table tr.is-cancelled {
+  opacity: 0.55;
+}
+
+.org-table a {
+  color: var(--on-dark);
+}
+
+.admin-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-inline-form select {
+  flex: 1 1 220px;
+  width: auto;
+  min-height: 44px;
+}
+
+.admin-inline-form input {
+  width: 90px;
+  min-height: 44px;
+}
+
+.fee-row {
+  cursor: pointer;
+}
+
+@media (max-width: 920px) {
+  .admin-form-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Spielkarten brauchen keine zweite Spalte für Zusagen. */
+.term.game:not(.term-compact) .term-body {
+  display: block;
+}
+
+button.text-link {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* Listen mit mehreren Knöpfen: Text oben, Knöpfe darunter. */
+[data-games-list] .admin-row,
+[data-rounds-list] .admin-row,
+[data-trips-list] .admin-row,
+[data-polls-list] .admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+[data-games-list] .admin-row > div,
+[data-rounds-list] .admin-row > div,
+[data-trips-list] .admin-row > div,
+[data-polls-list] .admin-row > div {
+  flex: 1 1 100%;
+}
+
+/* --- BVB-Vorverkauf (members-org.js) ---------------------------------------------- */
+
+.presale-panel {
+  margin-bottom: 16px;
+}
+
+.presale-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.presale {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.4fr) 1fr;
+  gap: 6px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.presale.is-running {
+  border-color: var(--yellow);
+}
+
+.presale-when {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.presale-when .muted {
+  font-size: 0.85rem;
+}
+
+.presale-what {
+  display: grid;
+  gap: 2px;
+}
+
+.presale-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .presale {
+    grid-template-columns: 1fr;
+  }
+}
+
+.presale-options {
+  display: grid;
+  gap: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.presale-options legend {
+  margin-top: 6px;
+  color: var(--on-dark-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.presale-options:disabled {
+  opacity: 0.45;
+}
+
+.term.is-presale .term-date {
+  border: 2px solid var(--yellow);
+  background: transparent;
+  color: var(--yellow);
+}
+
+.presale-term-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 12px;
 }

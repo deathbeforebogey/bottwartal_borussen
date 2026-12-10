@@ -17,6 +17,7 @@ const els = {
   card: $("[data-member-card]"),
   profileForm: $("[data-profile-form]"),
   passwordForm: $("[data-password-form]"),
+  deleteForm: $("[data-delete-form]"),
   toast: $("[data-toast]"),
   adminLink: $("[data-admin-link]"),
 };
@@ -27,7 +28,8 @@ const RSVP = {
   no: { label: "Kann nicht", short: "abgesagt" },
 };
 
-const state = { session: null, terms: [], roster: [] };
+// presaleTerms: anstehende BVB-Vorverkaufsstarts, kommen aus members-org.js dazu.
+const state = { session: null, terms: [], termsLoaded: false, presaleTerms: [], roster: [], me: null };
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // --- Hilfsfunktionen --------------------------------------------------------------
@@ -65,9 +67,6 @@ const relativeDay = (isoDate) => {
 
 const weekday = (isoDate) =>
   new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: "UTC" }).format(new Date(`${isoDate}T12:00:00Z`));
-
-const monthYear = (value) =>
-  new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" }).format(new Date(value));
 
 const shortDate = (value) =>
   new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
@@ -126,7 +125,7 @@ const showAlert = (message) => {
 
 // --- Ansichten (Hash-Navigation) --------------------------------------------------
 
-const VIEWS = ["spieltag", "termine", "spielplan", "mitglieder", "profil"];
+const VIEWS = ["spieltag", "termine", "tickets", "spielplan", "mitglieder", "profil"];
 
 const showView = (moveFocus) => {
   const requested = window.location.hash.slice(1);
@@ -255,7 +254,8 @@ const termCard = (term, { compact = false } = {}) => `
     <div class="term-body">
       <p class="term-when">
         <span class="pill${daysUntil(term.date) <= 1 ? " pill-hot" : ""}">${relativeDay(term.date)}</span>
-        <time datetime="${escapeHtml(term.date)}">${escapeHtml(weekday(term.date))}, ${escapeHtml(term.day)}. ${escapeHtml(term.month)} · ${escapeHtml(term.time)}</time>
+        <time datetime="${escapeHtml(term.startsAt || term.date)}">${escapeHtml(weekday(term.date))}, ${escapeHtml(term.day)}. ${escapeHtml(term.month)} · ${escapeHtml(term.time)}</time>
+        ${term.location ? `<span>· ${escapeHtml(term.location)}</span>` : ""}
       </p>
       <h3>${escapeHtml(term.title)}</h3>
       ${term.description ? `<p class="term-desc">${escapeHtml(term.description)}</p>` : ""}
@@ -263,6 +263,35 @@ const termCard = (term, { compact = false } = {}) => `
       <div class="attendance">${attendance(term, compact)}</div>
     </div>
   </article>`;
+
+// BVB-Vorverkaufsstart als Eintrag in der Terminliste (ohne Zusagen).
+const presaleTermCard = (item) => {
+  const part = (options) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", ...options }).format(new Date(item.startsAt));
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(item.startsAt));
+  const venue = item.bvbHome === null ? "" : item.bvbHome ? " (Heim)" : " (auswärts)";
+  const time = item.hasTime ? `${part({ hour: "2-digit", minute: "2-digit" })} Uhr` : "Uhrzeit offen";
+  return `
+    <article class="term is-presale">
+      <div class="term-date" aria-hidden="true">
+        <span class="term-weekday">${escapeHtml(weekday(date))}</span>
+        <span class="term-day">${escapeHtml(part({ day: "numeric" }))}</span>
+        <span class="term-month">${escapeHtml(part({ month: "short" }))}</span>
+      </div>
+      <div class="term-body">
+        <p class="term-when">
+          <span class="pill pill-hot">BVB-Vorverkauf</span>
+          <time datetime="${escapeHtml(item.startsAt)}">${escapeHtml(weekday(date))}, ${escapeHtml(part({ day: "numeric", month: "short" }))} · ${escapeHtml(time)}</time>
+          <span>· ${escapeHtml(relativeDay(date))}</span>
+        </p>
+        <h3>${escapeHtml(item.phaseLabel)}: ${escapeHtml(item.opponent)}${escapeHtml(venue)}</h3>
+        <p class="term-desc">${escapeHtml([item.competition, item.match ? `Spiel: ${item.match}` : "", item.info].filter(Boolean).join(" · "))}</p>
+        <p class="presale-term-actions">
+          <a class="button button-yellow button-small" href="/ticketshop" target="_blank" rel="noopener">Zum Ticketshop</a>
+          <a class="text-link" href="#tickets">Alle Vorverkaufstermine</a>
+        </p>
+      </div>
+    </article>`;
+};
 
 // Balkenbreiten per CSSOM setzen (die CSP erlaubt keine Inline-Styles im HTML).
 const sizeBars = (root) => {
@@ -283,16 +312,22 @@ const renderTerms = () => {
   els.openBadge.textContent = open;
   els.openBadge.setAttribute("aria-label", `${open} ohne Antwort`);
 
+  const termTime = (term) => new Date(term.startsAt || `${term.date}T12:00:00Z`).getTime();
+  const entries = [
+    ...terms.map((term) => ({ at: termTime(term), html: termCard(term) })),
+    ...state.presaleTerms.map((item) => ({ at: new Date(item.startsAt).getTime(), html: presaleTermCard(item) })),
+  ].sort((a, b) => a.at - b.at);
+
   if (!terms.length) {
     const empty = `
       <div class="empty">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="15" rx="2" /><path d="M3.75 9.75h16.5M8.25 3v4.5M15.75 3v4.5" /></svg>
         <p><strong>Gerade steht nichts an.</strong> Sobald der Vorstand einen Termin einträgt, erscheint er hier.</p>
       </div>`;
-    els.terms.innerHTML = empty;
+    els.terms.innerHTML = entries.length ? entries.map((entry) => entry.html).join("") : empty;
     els.nextTerm.innerHTML = empty;
   } else {
-    els.terms.innerHTML = terms.map((term) => termCard(term)).join("");
+    els.terms.innerHTML = entries.map((entry) => entry.html).join("");
     els.nextTerm.innerHTML = termCard(terms[0], { compact: true });
   }
 
@@ -305,6 +340,7 @@ const renderTerms = () => {
 const loadTerms = async () => {
   try {
     state.terms = await api("/api/member/terms");
+    state.termsLoaded = true;
     renderTerms();
   } catch (error) {
     const message = `<p class="error-text">Termine konnten nicht geladen werden. ${escapeHtml(error.message)}</p>`;
@@ -411,9 +447,20 @@ const loadNews = async () => {
 
 // --- Mitglieder -------------------------------------------------------------------
 
+// Erst Vorstand und Ämter, dann Gründungsmitglieder, dann alle anderen; jeweils nach Name.
+const rosterRank = (member) => (member.functions?.length ? 0 : member.foundingMember ? 1 : 2);
+
+const rosterTags = (member) =>
+  [
+    ...(member.functions || []).map((label) => `<span class="roster-tag is-role">${escapeHtml(label)}</span>`),
+    member.foundingMember ? '<span class="roster-tag is-founder">Gründungsmitglied</span>' : "",
+  ].join("");
+
 const renderRoster = () => {
   const query = els.rosterSearch.value.trim().toLowerCase();
-  const list = state.roster.filter((member) => member.name.toLowerCase().includes(query));
+  const list = state.roster
+    .filter((member) => member.name.toLowerCase().includes(query))
+    .sort((a, b) => rosterRank(a) - rosterRank(b) || a.name.localeCompare(b.name, "de"));
 
   els.rosterCount.textContent = `${state.roster.length} ${state.roster.length === 1 ? "Mitglied" : "Mitglieder"} bei den Bottwartal Borussen`;
 
@@ -423,23 +470,27 @@ const renderRoster = () => {
   }
 
   els.roster.innerHTML = list
-    .map(
-      (member) => `
+    .map((member) => {
+      const tags = rosterTags(member);
+      return `
         <li class="roster-item${member.isMe ? " is-me" : ""}">
           <span class="avatar avatar-lg${member.isMe ? " is-me" : ""}" aria-hidden="true">${escapeHtml(initials(member.name))}</span>
-          <span>
+          <span class="roster-body">
             <strong>${escapeHtml(member.name)}${member.isMe ? ' <span class="muted">(du)</span>' : ""}</strong>
-            <span class="muted">dabei seit ${escapeHtml(monthYear(member.memberSince))}</span>
+            ${member.clubSince ? `<span class="muted">Mitglied seit ${escapeHtml(member.clubSince)}</span>` : ""}
+            ${tags ? `<span class="roster-tags">${tags}</span>` : ""}
           </span>
-        </li>`
-    )
+        </li>`;
+    })
     .join("");
 };
 
 const loadRoster = async () => {
   try {
     state.roster = await api("/api/member/roster");
+    state.me = state.roster.find((member) => member.isMe) || null;
     renderRoster();
+    renderProfile();
   } catch (error) {
     els.rosterCount.textContent = "";
     els.roster.innerHTML = `<li class="roster-empty">${escapeHtml(error.message)}</li>`;
@@ -453,11 +504,19 @@ els.rosterSearch.addEventListener("input", renderRoster);
 const renderProfile = () => {
   const { session } = state;
   $("[data-card-name]").textContent = session.displayName;
-  $("[data-card-since]").textContent = session.memberSince ? monthYear(session.memberSince) : "–";
+  const me = state.me;
+  $("[data-card-since]").textContent = me?.clubSince ? `${me.clubSince}${me.foundingMember ? " · Gründungsmitglied" : ""}` : me?.foundingMember ? "Gründungsmitglied" : "–";
   $("[data-card-season]").textContent = currentSeason();
-  $("[data-card-role]").textContent = session.isAdmin ? "Admin" : "Mitglied";
+  const roleLabels = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
+  $("[data-card-role]").textContent =
+    (session.functions || []).map((fn) => roleLabels[fn]).filter(Boolean).join(", ") || (session.isAdmin ? "Admin" : "Mitglied");
   $("[data-profile-email]").textContent = session.email;
   els.profileForm.elements.displayName.value = session.displayName;
+  els.profileForm.elements.clubSince.max = String(new Date().getFullYear());
+  if (me) {
+    els.profileForm.elements.clubSince.value = me.clubSince || "";
+    els.profileForm.elements.foundingMember.checked = me.foundingMember;
+  }
 };
 
 const renderMyRsvps = () => {
@@ -522,12 +581,17 @@ els.profileForm.addEventListener("submit", (event) => {
 
   withBusy(els.profileForm, async () => {
     try {
-      const result = await api("/api/member/profile", { method: "PUT", body: JSON.stringify({ displayName }) });
+      const form = els.profileForm.elements;
+      const result = await api("/api/member/profile", {
+        method: "PUT",
+        body: JSON.stringify({ displayName, clubSince: form.clubSince.value, foundingMember: form.foundingMember.checked }),
+      });
       state.session.displayName = result.displayName;
+      if (state.me) Object.assign(state.me, { clubSince: result.clubSince, foundingMember: result.foundingMember });
       formMessage(els.profileForm, "");
       renderProfile();
       renderGreeting();
-      toast("Name gespeichert.");
+      toast("Profil gespeichert.");
       loadRoster();
       loadTerms();
     } catch (error) {
@@ -568,6 +632,38 @@ els.passwordForm.addEventListener("submit", (event) => {
       form.reset();
       formMessage(form, "");
       toast("Passwort geändert. Andere Geräte wurden abgemeldet.");
+    } catch (error) {
+      formMessage(form, error.message, true);
+    }
+  });
+});
+
+els.deleteForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = els.deleteForm;
+  const { password, confirm } = form.elements;
+
+  if (!password.value) {
+    formMessage(form, "Bitte gib dein Passwort ein.", true);
+    password.focus();
+    return;
+  }
+
+  if (confirm.value.trim().toUpperCase() !== "LÖSCHEN") {
+    formMessage(form, "Bitte tippe LÖSCHEN zur Bestätigung ein.", true);
+    confirm.focus();
+    return;
+  }
+
+  if (!window.confirm("Konto wirklich endgültig löschen?")) return;
+
+  withBusy(form, async () => {
+    try {
+      await api("/api/member/account/delete", {
+        method: "POST",
+        body: JSON.stringify({ password: password.value, confirm: "LÖSCHEN" }),
+      });
+      window.location.replace("/login.html?konto=geloescht");
     } catch (error) {
       formMessage(form, error.message, true);
     }
@@ -625,9 +721,11 @@ const init = async () => {
     return;
   }
 
-  els.adminLink.hidden = !state.session.isAdmin;
+  els.adminLink.hidden = !(state.session.canManage ?? state.session.isAdmin);
   renderProfile();
   renderGreeting();
+  // members-org.js (Tickets, Fahrten, Check-in, Profil-Ergänzungen) wartet auf dieses Signal.
+  document.dispatchEvent(new CustomEvent("member:ready", { detail: state.session }));
   await Promise.all([loadTerms(), loadNews(), loadRoster()]);
 };
 

@@ -16,12 +16,63 @@
         <span class="brand-text"><strong>Bottwartal Borussen</strong><small>Verwaltung</small></span>
       </a>
       <nav class="admin-tabs" aria-label="Bereiche der Verwaltung">
-        <a href="#builder">Builder</a>
-        <a href="#texte">Texte</a>
-        <a href="#artikel">Artikel</a>
-        <a href="#termine">Termine</a>
-        <a href="#mitglieder">Mitglieder</a>
-        <a href="#protokoll">Protokoll</a>
+        <a href="#spiele" data-area="games">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.25" /><path d="m12 7.5 3.9 2.85-1.5 4.6H9.6l-1.5-4.6Z" /></svg>
+          <span>Spiele</span>
+        </a>
+        <a href="#tickets" data-area="tickets">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 7.5A1.5 1.5 0 0 1 5.25 6h13.5a1.5 1.5 0 0 1 1.5 1.5V9a3 3 0 0 0 0 6v1.5a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V15a3 3 0 0 0 0-6Z" /><path d="M14.25 6v1.5M14.25 11.25v1.5M14.25 16.5V18" /></svg>
+          <span>Tickets</span>
+        </a>
+        <a href="#fahrten" data-area="trips">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.75" width="15" height="13.5" rx="2.25" /><path d="M4.5 11.25h15M7.5 20.25v-3M16.5 20.25v-3M8.25 14.25h.01M15.75 14.25h.01" /></svg>
+          <span>Fahrten</span>
+        </a>
+        <a href="#punkte" data-area="points">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.75 2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.77l-5.1 2.68.98-5.68L3.75 9.75l5.7-.83Z" /></svg>
+          <span>Punkte</span>
+        </a>
+        <a href="#beitraege" data-area="fees">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.25" /><path d="M6.75 9.75v4.5M17.25 9.75v4.5" /></svg>
+          <span>Beiträge</span>
+        </a>
+        <a href="#abstimmungen" data-area="polls">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5h15M7.5 16.5V10.5M12 16.5V6M16.5 16.5v-3.75" /></svg>
+          <span>Abstimmungen</span>
+        </a>
+        <a href="#nachricht" data-area="notify">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.75a6 6 0 1 1 12 0c0 4.5 1.5 6 1.5 6h-15S6 14.25 6 9.75Z" /><path d="M10.25 19.5a1.9 1.9 0 0 0 3.5 0" /></svg>
+          <span>Nachricht</span>
+        </a>
+        <a href="#builder" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="3.75" width="16.5" height="6" rx="1.5" /><rect x="3.75" y="14.25" width="7.5" height="6" rx="1.5" /><rect x="14.25" y="14.25" width="6" height="6" rx="1.5" /></svg>
+          <span>Builder</span>
+        </a>
+        <a href="#texte" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6h15M4.5 10.5h15M4.5 15h9M4.5 19.5h6" /></svg>
+          <span>Texte</span>
+        </a>
+        <a href="#artikel" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.75" width="15" height="16.5" rx="2" /><path d="M8.25 8.25h7.5M8.25 12h7.5M8.25 15.75h4.5" /></svg>
+          <span>Artikel</span>
+        </a>
+        <a href="#termine" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="15" rx="2" /><path d="M3.75 9.75h16.5M8.25 3v4.5M15.75 3v4.5" /></svg>
+          <span>Termine</span>
+        </a>
+        <a href="#anfragen" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 6.75A2.25 2.25 0 0 1 6 4.5h12a2.25 2.25 0 0 1 2.25 2.25v10.5A2.25 2.25 0 0 1 18 19.5H6a2.25 2.25 0 0 1-2.25-2.25V6.75Z" /><path d="m4.5 6.75 7.5 6 7.5-6" /></svg>
+          <span>Anfragen</span>
+          <b class="tab-count" data-requests-count hidden></b>
+        </a>
+        <a href="#mitglieder" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.25" r="3.25" /><path d="M3 19.5c.6-3 3-4.75 6-4.75s5.4 1.75 6 4.75" /><path d="M15.75 5.25a3.25 3.25 0 0 1 0 6M18 14.9c1.6.6 2.7 2 3 4.6" /></svg>
+          <span>Mitglieder</span>
+        </a>
+        <a href="#protokoll" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.25" /><path d="M12 7.5V12l3 2.25" /></svg>
+          <span>Protokoll</span>
+        </a>
       </nav>
       <div class="app-actions">
         <a class="button button-small button-ghost-dark" href="/members.html">Mitgliederbereich</a>
@@ -35,7 +86,181 @@
         <p class="admin-status" data-admin-status role="status" aria-live="polite">Adminbereich wird geladen.</p>
       </div>
 
-      <section class="admin-section" id="builder">
+      <section class="admin-section" id="spiele" data-area="games" hidden>
+        <div>
+          <h2>Spiele</h2>
+          <p>Kommen automatisch aus dem Spielplan (OpenLigaDB). Hier markierst du Spezialspiele (eine Karte pro Mitglied), trägst fehlende Stadion-Standorte für den Check-in ein und legst Ticketvergaben oder Fahrten an.</p>
+          <div class="admin-toolbar">
+            <button class="button button-ghost-dark button-small" type="button" data-games-sync>Spielplan jetzt übernehmen</button>
+            <label class="check-row"><input type="checkbox" data-games-past /> Vergangene Spiele zeigen</label>
+          </div>
+        </div>
+        <form class="admin-form" data-game-form>
+          <input type="hidden" name="id" />
+          <label>Anstoß<input name="kickoff" type="datetime-local" required /></label>
+          <label>Heim<input name="home" required maxlength="60" /></label>
+          <label>Gast<input name="away" required maxlength="60" /></label>
+          <label class="check-row"><input name="bvb_home" type="checkbox" checked /> BVB spielt zu Hause</label>
+          <label>Wettbewerb<input name="competition" maxlength="80" placeholder="z. B. Bundesliga · 15. Spieltag" /></label>
+          <label>Stadion / Ort<input name="venue" maxlength="80" /></label>
+          <div class="admin-form-pair">
+            <label>Breitengrad<input name="lat" inputmode="decimal" placeholder="51.4926" /></label>
+            <label>Längengrad<input name="lng" inputmode="decimal" placeholder="7.4519" /></label>
+          </div>
+          <p class="hint">Für den Check-in: Mitte des Stadions, z. B. in Google Maps per Rechtsklick kopieren.</p>
+          <label class="check-row"><input name="is_special" type="checkbox" /> Spezialspiel: nur 1 Karte pro Mitglied</label>
+          <label><span>Bezeichnung <span class="muted">(optional)</span></span><input name="special_label" maxlength="40" placeholder="z. B. Derby, Pokalfinale" /></label>
+          <button class="button button-yellow" type="submit">Spiel speichern</button>
+          <button class="button button-ghost-dark" type="button" data-game-reset>Neu</button>
+        </form>
+        <div class="admin-list" data-games-list></div>
+        <div class="org-detail" data-checkins-detail hidden></div>
+      </section>
+
+      <section class="admin-section" id="tickets" data-area="tickets" hidden>
+        <div>
+          <h2>Tickets</h2>
+          <p>Interne Kartenvergabe. Mitglieder beantragen bis zum Antragsschluss; danach vergibt die Automatik nach Treuepunkten (bei Gleichstand per Los), schickt euch die Liste als Mail mit Excel-Anhang und den Mitgliedern ihr Ergebnis. Wer zurückgibt, macht Platz für die Warteliste.</p>
+        </div>
+        <form class="admin-form" data-round-form>
+          <input type="hidden" name="id" />
+          <label>Spiel<select name="game_id" required data-game-select></select></label>
+          <label>Kontingent (Karten)<input name="quota" type="number" min="1" max="500" required /></label>
+          <label>Karten pro Mitglied<input name="max_per_member" type="number" min="1" max="10" value="1" required /></label>
+          <p class="hint">Bei Spezialspielen gilt automatisch 1 Karte pro Mitglied.</p>
+          <label>Antragsschluss<input name="deadline" type="datetime-local" required /></label>
+          <label><span>Hinweis für Mitglieder <span class="muted">(optional)</span></span><textarea name="notes" rows="3" maxlength="1000" placeholder="z. B. Preis, Block, Abholung"></textarea></label>
+          <label class="check-row"><input name="notify_members" type="checkbox" checked /> Mitglieder nach der Vergabe per Mail benachrichtigen</label>
+          <button class="button button-yellow" type="submit">Vergabe speichern</button>
+          <button class="button button-ghost-dark" type="button" data-round-reset>Neu</button>
+        </form>
+        <div class="admin-list" data-rounds-list></div>
+        <div class="org-detail" data-round-detail hidden></div>
+      </section>
+
+      <section class="admin-section" id="fahrten" data-area="trips" hidden>
+        <div>
+          <h2>Fahrten</h2>
+          <p>Bus- oder Gemeinschaftsfahrten. Wer zu spät kommt, landet auf der Warteliste und rückt automatisch nach. 48 Stunden vor Anmeldeschluss kommt eine Erinnerung, nach Anmeldeschluss und am Tag vor der Abfahrt die Liste per Mail.</p>
+        </div>
+        <form class="admin-form" data-trip-form>
+          <input type="hidden" name="id" />
+          <label>Titel<input name="title" required maxlength="120" placeholder="z. B. Bus nach Dortmund" /></label>
+          <label><span>Spiel <span class="muted">(optional)</span></span><select name="game_id" data-game-select data-optional></select></label>
+          <label>Abfahrt<input name="departure_at" type="datetime-local" required /></label>
+          <label>Anmeldeschluss<input name="deadline" type="datetime-local" required /></label>
+          <div class="admin-form-pair">
+            <label>Plätze<input name="seats" type="number" min="1" max="500" required /></label>
+            <label>Preis pro Platz (€)<input name="price" inputmode="decimal" placeholder="0" /></label>
+          </div>
+          <label><span>Zustiege <span class="muted">(einer pro Zeile)</span></span><textarea name="stops" rows="3" placeholder="Beilstein, Marktplatz · 6:00&#10;Großbottwar, Bahnhof · 6:15"></textarea></label>
+          <label><span>Hinweise <span class="muted">(optional)</span></span><textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+          <label>Status
+            <select name="status">
+              <option value="open">Anmeldung offen</option>
+              <option value="closed">Anmeldung geschlossen</option>
+              <option value="done">Abgeschlossen</option>
+            </select>
+          </label>
+          <button class="button button-yellow" type="submit">Fahrt speichern</button>
+          <button class="button button-ghost-dark" type="button" data-trip-reset>Neu</button>
+        </form>
+        <div class="admin-list" data-trips-list></div>
+        <div class="org-detail" data-trip-detail hidden></div>
+      </section>
+
+      <section class="admin-section" id="punkte" data-area="points" hidden>
+        <div>
+          <h2>Punkte</h2>
+          <p>Treuepunkte bestimmen die Reihenfolge bei der Ticketvergabe. Punkte gibt es automatisch für Check-ins im Stadion und abgeschlossene Fahrten; alles andere tragt ihr von Hand ein. Die Regeln lassen sich jederzeit ändern und gelten für neue Buchungen.</p>
+        </div>
+        <div class="admin-stack">
+          <form class="admin-form" data-rules-form>
+            <h3>Regeln</h3>
+            <div class="admin-form-pair">
+              <label>Check-in Heimspiel<input name="checkin_home" type="number" min="-20" max="20" /></label>
+              <label>Check-in Auswärtsspiel<input name="checkin_away" type="number" min="-20" max="20" /></label>
+            </div>
+            <div class="admin-form-pair">
+              <label>Mitgefahren<input name="trip" type="number" min="-20" max="20" /></label>
+              <label>Karte zugeteilt<input name="ticket_allocated" type="number" min="-20" max="20" /></label>
+            </div>
+            <p class="hint">Ein negativer Wert bei „Karte zugeteilt“ sorgt dafür, dass beim nächsten Mal andere zuerst drankommen.</p>
+            <label>Zählt für die Vergabe<select name="window" data-window-select></select></label>
+            <button class="button button-yellow" type="submit">Regeln speichern</button>
+          </form>
+          <form class="admin-form" data-points-form>
+            <h3>Von Hand buchen</h3>
+            <label>Mitglied<select name="userId" required data-member-select></select></label>
+            <label>Punkte<input name="points" type="number" min="-100" max="100" required placeholder="z. B. 2 oder -1" /></label>
+            <label>Grund<input name="reason" required maxlength="200" placeholder="z. B. Weihnachtsfeier organisiert" /></label>
+            <button class="button button-yellow" type="submit">Buchen</button>
+          </form>
+        </div>
+        <div class="admin-stack">
+          <div class="admin-list" data-points-totals></div>
+          <details class="more"><summary>Letzte Buchungen</summary><div class="admin-list" data-points-entries></div></details>
+        </div>
+      </section>
+
+      <section class="admin-section" id="beitraege" data-area="fees" hidden>
+        <div>
+          <h2>Beiträge</h2>
+          <p>Wer hat für welche Saison bezahlt. Mitglieder sehen nur ihren eigenen Stand im Profil.</p>
+        </div>
+        <form class="admin-form" data-fee-settings>
+          <label>Beitrag pro Saison (€)<input name="amount" inputmode="decimal" placeholder="z. B. 24" /></label>
+          <label><span>Fällig <span class="muted">(Text)</span></span><input name="due" maxlength="60" placeholder="z. B. bis 31. August" /></label>
+          <button class="button button-yellow" type="submit">Speichern</button>
+          <button class="button button-ghost-dark" type="button" data-fee-remind>Erinnerung an alle Offenen schicken</button>
+        </form>
+        <div class="admin-stack">
+          <label class="admin-inline">Saison <select data-fee-season></select></label>
+          <p class="muted" data-fee-summary></p>
+          <div class="admin-list" data-fee-list></div>
+        </div>
+      </section>
+
+      <section class="admin-section" id="abstimmungen" data-area="polls" hidden>
+        <div>
+          <h2>Abstimmungen</h2>
+          <p>Erscheinen im Mitgliederbereich auf der Startseite. Bei geheimen Abstimmungen sieht niemand, wer was gewählt hat, auch der Vorstand nicht.</p>
+        </div>
+        <form class="admin-form" data-poll-form>
+          <label>Frage<input name="question" required maxlength="200" /></label>
+          <label><span>Erklärung <span class="muted">(optional)</span></span><textarea name="description" rows="2" maxlength="1000"></textarea></label>
+          <label><span>Antworten <span class="muted">(eine pro Zeile)</span></span><textarea name="options" rows="4" required placeholder="Ja&#10;Nein"></textarea></label>
+          <label class="check-row"><input name="multiple" type="checkbox" /> Mehrere Antworten erlaubt</label>
+          <label class="check-row"><input name="anonymous" type="checkbox" /> Geheim (ohne Namen)</label>
+          <label><span>Endet am <span class="muted">(optional)</span></span><input name="closes_at" type="datetime-local" /></label>
+          <label class="check-row"><input name="notify" type="checkbox" checked /> Push-Benachrichtigung an alle</label>
+          <button class="button button-yellow" type="submit">Abstimmung starten</button>
+        </form>
+        <div class="admin-list" data-polls-list></div>
+      </section>
+
+      <section class="admin-section" id="nachricht" data-area="notify" hidden>
+        <div>
+          <h2>Nachricht</h2>
+          <p>Kurze Nachricht an alle Mitglieder: als Push aufs Handy (wer es eingeschaltet hat) und auf Wunsch zusätzlich per Mail.</p>
+        </div>
+        <form class="admin-form" data-notify-form>
+          <label>Titel<input name="title" required maxlength="120" placeholder="z. B. Treffpunkt geändert" /></label>
+          <label>Text<textarea name="body" rows="3" maxlength="300"></textarea></label>
+          <label>Öffnet beim Antippen
+            <select name="url">
+              <option value="/members.html">Spieltag</option>
+              <option value="/members.html#tickets">Tickets &amp; Fahrten</option>
+              <option value="/members.html#termine">Termine</option>
+            </select>
+          </label>
+          <label class="check-row"><input name="email" type="checkbox" /> Zusätzlich per Mail an alle</label>
+          <button class="button button-yellow" type="submit">Senden</button>
+        </form>
+        <p class="admin-help" data-notify-status>Push-Status wird geprüft …</p>
+      </section>
+
+      <section class="admin-section" id="builder" data-area="admin" hidden>
         <div>
           <h2>Builder</h2>
           <p>Startseiten-Blöcke anlegen, bearbeiten, sortieren und ausblenden.</p>
@@ -62,7 +287,7 @@
         <div class="admin-list" data-sections-list></div>
       </section>
 
-      <section class="admin-section" id="texte">
+      <section class="admin-section" id="texte" data-area="admin" hidden>
         <div>
           <h2>Texte</h2>
           <p>Ändert die wichtigsten Inhalte der Startseite ohne Code.</p>
@@ -70,7 +295,7 @@
         <form class="admin-form" data-content-form></form>
       </section>
 
-      <section class="admin-section" id="artikel">
+      <section class="admin-section" id="artikel" data-area="admin" hidden>
         <div>
           <h2>Artikel</h2>
           <p>News und Beiträge erstellen, bearbeiten oder entfernen.</p>
@@ -87,51 +312,73 @@
         <div class="admin-list" data-articles-list></div>
       </section>
 
-      <section class="admin-section" id="termine">
+      <section class="admin-section" id="termine" data-area="admin" hidden>
         <div>
           <h2>Termine</h2>
           <p>Interne Mitglieder-Termine pflegen.</p>
         </div>
         <form class="admin-form" data-event-form>
           <input type="hidden" name="id" />
-          <label>Datum<input name="event_date" type="date" required /></label>
-          <label>Tag<input name="day" placeholder="14" required /></label>
-          <label>Monat<input name="month" placeholder="Juni" required /></label>
-          <label>Uhrzeit<input name="event_time" placeholder="19:09 Uhr" required /></label>
-          <label>Titel<input name="title" required /></label>
-          <label>Beschreibung<textarea name="description" rows="3" required></textarea></label>
+          <label>Datum und Uhrzeit<input name="starts_at" type="datetime-local" required /></label>
+          <label>Titel<input name="title" required maxlength="120" /></label>
+          <label><span>Ort <span class="muted">(optional)</span></span><input name="location" maxlength="120" placeholder="z. B. Vereinsheim Beilstein" /></label>
+          <label>Beschreibung<textarea name="description" rows="3"></textarea></label>
           <button class="button button-yellow" type="submit">Termin speichern</button>
           <button class="button button-ghost-dark" type="button" data-event-reset>Neu</button>
         </form>
         <div class="admin-list" data-events-list></div>
       </section>
 
-      <section class="admin-section" id="mitglieder">
+      <section class="admin-section" id="anfragen" data-area="admin" hidden>
+        <div>
+          <h2>Anfragen</h2>
+          <p>
+            Anträge von der Startseite. „Freischalten“ legt das Konto an und erzeugt einen Einladungslink,
+            den du per WhatsApp oder Mail weitergibst. Unbearbeitete Anträge werden nach 90 Tagen gelöscht.
+          </p>
+        </div>
+        <div class="admin-list" data-requests-list></div>
+      </section>
+
+      <section class="admin-section" id="mitglieder" data-area="admin" hidden>
         <div>
           <h2>Mitglieder</h2>
-          <p>Konten anlegen, Rollen ändern, Passwort zurücksetzen oder löschen.</p>
+          <p>
+            Jemanden direkt einladen, Rollen ändern oder löschen. Passwort vergessen? „Link“ erzeugt einen
+            Link, mit dem das Mitglied selbst ein neues Passwort festlegt.
+          </p>
         </div>
         <form class="admin-form" data-user-form>
           <input type="hidden" name="id" />
           <label>E-Mail<input name="email" type="email" required /></label>
           <label>Anzeigename<input name="displayName" /></label>
-          <label>Neues Passwort<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" placeholder="mind. 10 Zeichen" /></label>
           <label>Rolle
             <select name="role">
               <option value="member">Mitglied</option>
               <option value="admin">Admin</option>
             </select>
           </label>
-          <button class="button button-yellow" type="submit">Mitglied speichern</button>
+          <fieldset class="check-group">
+            <legend>Aufgaben im Verein</legend>
+            <label class="check-row"><input type="checkbox" name="functions" value="vorstand" /> Vorstand <span class="muted">(Spiele, Tickets, Fahrten, Punkte, Beiträge, Abstimmungen, Nachrichten)</span></label>
+            <label class="check-row"><input type="checkbox" name="functions" value="ticketwart" /> Ticketwart <span class="muted">(Spiele, Tickets, Punkte)</span></label>
+            <label class="check-row"><input type="checkbox" name="functions" value="fahrtenwart" /> Fahrtenwart <span class="muted">(Spiele, Fahrten)</span></label>
+            <label class="check-row"><input type="checkbox" name="functions" value="kassenwart" /> Kassenwart <span class="muted">(Beiträge)</span></label>
+          </fieldset>
+          <button class="button button-yellow" type="submit" data-user-submit>Einladen</button>
           <button class="button button-ghost-dark" type="button" data-user-reset>Neu</button>
         </form>
         <div class="admin-list" data-users-list></div>
       </section>
 
-      <section class="admin-section" id="protokoll">
+      <section class="admin-section" id="protokoll" data-area="admin" hidden>
         <div>
           <h2>Protokoll</h2>
           <p>Die letzten 100 Änderungen im Adminbereich: wer hat wann was geändert.</p>
+          <div class="admin-toolbar">
+            <button class="button button-ghost-dark button-small" type="button" data-run-jobs>Automatik jetzt ausführen</button>
+            <span class="muted">Läuft sonst alle 15 Minuten: Erinnerungen, Vergabe nach Antragsschluss, Listen per Mail.</span>
+          </div>
         </div>
         <div class="admin-list" data-audit-list></div>
       </section>
@@ -139,6 +386,22 @@
 
     <div class="toast" data-toast role="status" aria-live="polite"></div>
 
+    <dialog class="invite-dialog" data-invite-dialog aria-labelledby="invite-title">
+      <h2 id="invite-title" data-invite-title>Einladungslink</h2>
+      <p data-invite-text></p>
+      <label class="invite-message">
+        Nachricht zum Weiterschicken
+        <textarea rows="6" readonly data-invite-message></textarea>
+      </label>
+      <div class="invite-actions">
+        <button class="button button-yellow" type="button" data-invite-copy>Nachricht kopieren</button>
+        <a class="button button-ghost-dark" data-invite-whatsapp target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a class="button button-ghost-dark" data-invite-mail>E-Mail</a>
+        <button class="button button-ghost-dark" type="button" data-invite-close>Fertig</button>
+      </div>
+    </dialog>
+
     <script src="/admin.js" defer></script>
+    <script src="/admin-org.js" defer></script>
   </body>
 </html>

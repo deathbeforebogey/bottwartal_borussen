@@ -9,6 +9,9 @@ const eventsList = document.querySelector("[data-events-list]");
 const usersList = document.querySelector("[data-users-list]");
 const sectionsList = document.querySelector("[data-sections-list]");
 const auditList = document.querySelector("[data-audit-list]");
+const requestsList = document.querySelector("[data-requests-list]");
+const requestsCount = document.querySelector("[data-requests-count]");
+const userSubmit = document.querySelector("[data-user-submit]");
 
 const escapeHtml = (value = "") =>
   String(value ?? "")
@@ -84,6 +87,14 @@ const fillForm = (form, values) => {
     const field = form.elements[key];
     if (!field) return;
 
+    // Gruppe gleichnamiger Kästchen (z. B. Aufgaben): alle aus der Liste ankreuzen.
+    if (field instanceof RadioNodeList && Array.isArray(value)) {
+      [...field].forEach((box) => {
+        box.checked = value.includes(box.value);
+      });
+      return;
+    }
+
     if (field.type === "checkbox") {
       field.checked = Boolean(value);
     } else {
@@ -91,6 +102,8 @@ const fillForm = (form, values) => {
     }
   });
 };
+
+const formDataId = (form) => form.elements.id?.value || "";
 
 const resetForm = (form) => {
   form.reset();
@@ -192,7 +205,7 @@ const loadEvents = async () => {
         <article class="admin-row">
           <div>
             <strong>${escapeHtml(event.title)}</strong>
-            <span>${escapeHtml(event.event_date)} · ${escapeHtml(event.event_time)}</span>
+            <span>${escapeHtml(formatDateTime(event.starts_at))}${event.location ? ` · ${escapeHtml(event.location)}` : ""}</span>
           </div>
           <button type="button" data-edit-event="${escapeHtml(event.id)}">Bearbeiten</button>
           <button type="button" data-delete-event="${escapeHtml(event.id)}">Löschen</button>
@@ -204,7 +217,7 @@ const loadEvents = async () => {
   eventsList.querySelectorAll("[data-edit-event]").forEach((button) => {
     button.addEventListener("click", () => {
       const event = events.find((item) => item.id === button.dataset.editEvent);
-      fillForm(eventForm, event);
+      fillForm(eventForm, { ...event, starts_at: event.starts_at_local });
     });
   });
 
@@ -220,6 +233,102 @@ const loadEvents = async () => {
   });
 };
 
+// --- Einladungslink anzeigen und weitergeben -------------------------------------
+const inviteDialog = document.querySelector("[data-invite-dialog]");
+const inviteMessage = document.querySelector("[data-invite-message]");
+
+const formatDate = (value) => new Intl.DateTimeFormat("de-DE", { dateStyle: "long" }).format(new Date(value));
+
+const showInviteLink = (link) => {
+  const url = `${window.location.origin}${link.path}`;
+  const firstName = (link.name || "").split(" ")[0];
+  const greeting = firstName && !firstName.includes("@") ? `Hallo ${firstName},` : "Hallo,";
+  const isInvite = link.purpose === "invite";
+  const text = isInvite
+    ? `${greeting}\n\nwillkommen bei den Bottwartal Borussen! Über diesen Link legst du dein Passwort fest und kommst direkt in den Mitgliederbereich:\n\n${url}\n\nDer Link gilt bis ${formatDate(link.expiresAt)}.`
+    : `${greeting}\n\nüber diesen Link legst du ein neues Passwort für den Mitgliederbereich der Bottwartal Borussen fest:\n\n${url}\n\nDer Link gilt bis ${formatDate(link.expiresAt)}.`;
+
+  inviteDialog.querySelector("[data-invite-title]").textContent = isInvite ? "Einladungslink" : "Link zum Zurücksetzen";
+  inviteDialog.querySelector("[data-invite-text]").textContent =
+    `Schick diese Nachricht an ${link.email}. Der Link funktioniert nur einmal; ein neuer Link macht den alten ungültig.`;
+  inviteMessage.value = text;
+  inviteDialog.querySelector("[data-invite-whatsapp]").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  inviteDialog.querySelector("[data-invite-mail]").href =
+    `mailto:${encodeURIComponent(link.email)}?subject=${encodeURIComponent(isInvite ? "Dein Zugang zu den Bottwartal Borussen" : "Neues Passwort für die Bottwartal Borussen")}&body=${encodeURIComponent(text)}`;
+  inviteDialog.showModal();
+};
+
+const inviteCopy = document.querySelector("[data-invite-copy]");
+
+inviteCopy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(inviteMessage.value);
+  } catch (error) {
+    inviteMessage.select();
+    document.execCommand("copy");
+  }
+  inviteCopy.textContent = "Kopiert ✓";
+  window.setTimeout(() => {
+    inviteCopy.textContent = "Nachricht kopieren";
+  }, 2000);
+});
+
+document.querySelector("[data-invite-close]").addEventListener("click", () => inviteDialog.close());
+
+// --- Mitgliedsanträge -----------------------------------------------------------
+const loadRequests = async () => {
+  const requests = await api("/api/admin/requests");
+  requestsCount.textContent = requests.length;
+  requestsCount.hidden = !requests.length;
+
+  if (!requests.length) {
+    requestsList.innerHTML = '<p class="admin-empty">Keine offenen Anfragen.</p>';
+    return;
+  }
+
+  requestsList.innerHTML = requests
+    .map(
+      (request) => `
+        <article class="admin-row">
+          <div>
+            <strong>${escapeHtml(request.name)}</strong>
+            <span>${escapeHtml(request.email)} · ${escapeHtml(formatDateTime(request.created_at))}</span>
+            ${request.message ? `<p class="admin-row-note">${escapeHtml(request.message)}</p>` : ""}
+          </div>
+          <button type="button" data-approve-request="${escapeHtml(request.id)}">Freischalten</button>
+          <button type="button" data-reject-request="${escapeHtml(request.id)}">Ablehnen</button>
+        </article>
+      `
+    )
+    .join("");
+
+  requestsList.querySelectorAll("[data-approve-request]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        const link = await api(`/api/admin/requests/${button.dataset.approveRequest}/approve`, { method: "POST", body: "{}" });
+        await Promise.all([loadRequests(), loadUsers()]);
+        showInviteLink(link);
+      }, "Freigeschaltet. Jetzt den Link weitergeben.").finally(() => {
+        button.disabled = false;
+      });
+    });
+  });
+
+  requestsList.querySelectorAll("[data-reject-request]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const request = requests.find((item) => item.id === button.dataset.rejectRequest);
+      if (!window.confirm(`Antrag von „${request.name}“ ablehnen und löschen?`)) return;
+      runAction(async () => {
+        await api(`/api/admin/requests/${request.id}`, { method: "DELETE" });
+        await loadRequests();
+      }, "Antrag abgelehnt.");
+    });
+  });
+};
+
+const FUNCTION_NAMES = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
+
 const loadUsers = async () => {
   const users = await api("/api/admin/users");
   usersList.innerHTML = users
@@ -228,9 +337,12 @@ const loadUsers = async () => {
         <article class="admin-row">
           <div>
             <strong>${escapeHtml(user.email)}</strong>
-            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${escapeHtml(user.role)} · ${escapeHtml(user.last_sign_in_at || "noch kein Login")}</span>
+            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${user.role === "admin" ? "Admin" : "Mitglied"}${
+              user.functions?.length ? ` · ${escapeHtml(user.functions.map((fn) => FUNCTION_NAMES[fn] || fn).join(", "))}` : ""
+            } · ${user.last_sign_in_at ? `zuletzt da ${escapeHtml(formatDateTime(user.last_sign_in_at))}` : "noch nicht aktiviert"}</span>
           </div>
           <button type="button" data-edit-user="${escapeHtml(user.id)}">Bearbeiten</button>
+          <button type="button" data-link-user="${escapeHtml(user.id)}" title="${user.last_sign_in_at ? "Link zum Zurücksetzen des Passworts" : "Einladungslink erneut erzeugen"}">Link</button>
           <button type="button" data-delete-user="${escapeHtml(user.id)}">Löschen</button>
         </article>
       `
@@ -245,8 +357,20 @@ const loadUsers = async () => {
         email: user.email,
         displayName: user.displayName || "",
         role: user.role,
+        functions: user.functions || [],
       });
-      userForm.elements.password.value = "";
+      userSubmit.textContent = "Speichern";
+    });
+  });
+
+  usersList.querySelectorAll("[data-link-user]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        showInviteLink(await api(`/api/admin/users/${button.dataset.linkUser}/link`, { method: "POST", body: "{}" }));
+      }, "Link erstellt.").finally(() => {
+        button.disabled = false;
+      });
     });
   });
 
@@ -337,26 +461,31 @@ userForm.addEventListener("submit", (event) => {
     const id = formData.get("id");
     const payload = Object.fromEntries(formData.entries());
     delete payload.id;
-    if (!payload.password) delete payload.password;
-    await api(id ? `/api/admin/users/${id}` : "/api/admin/users", {
+    payload.functions = formData.getAll("functions");
+    const result = await api(id ? `/api/admin/users/${id}` : "/api/admin/users", {
       method: id ? "PUT" : "POST",
       body: JSON.stringify(payload),
     });
     resetForm(userForm);
+    userSubmit.textContent = "Einladen";
     await loadUsers();
-  }, "Mitglied gespeichert.");
+    if (!id) showInviteLink(result);
+  }, formDataId(userForm) ? "Mitglied gespeichert." : "Konto angelegt. Jetzt den Link weitergeben.");
 });
 
 document.querySelector("[data-article-reset]").addEventListener("click", () => resetForm(articleForm));
 document.querySelector("[data-event-reset]").addEventListener("click", () => resetForm(eventForm));
-document.querySelector("[data-user-reset]").addEventListener("click", () => resetForm(userForm));
+document.querySelector("[data-user-reset]").addEventListener("click", () => {
+  resetForm(userForm);
+  userSubmit.textContent = "Einladen";
+});
 document.querySelector("[data-section-reset]").addEventListener("click", () => {
   resetForm(sectionForm);
   sectionForm.elements.sort_order.value = "100";
   sectionForm.elements.visible.checked = true;
 });
 document.querySelector("[data-admin-logout]").addEventListener("click", async () => {
-  await api("/api/logout", { method: "POST" });
+  await api("/api/logout", { method: "POST", body: "{}" });
   window.location.href = "/";
 });
 
@@ -392,7 +521,37 @@ const loadAudit = async () => {
     .join("");
 };
 
+// Wer was sehen darf: Admins alles, Vorstand/Ticketwart/… nur ihre Bereiche (siehe features/org.js).
+let adminSession = null;
+
+const applyAreas = (session) => {
+  const allowed = new Set([...(session.areas || []), ...(session.isAdmin ? ["admin"] : [])]);
+  document.querySelectorAll(".admin-tabs a[data-area]").forEach((link) => {
+    link.hidden = !allowed.has(link.dataset.area);
+  });
+  adminSections.forEach((section) => {
+    section.dataset.allowed = allowed.has(section.dataset.area) ? "1" : "";
+  });
+};
+
 const initAdmin = async () => {
+  try {
+    const session = await api("/api/session");
+    adminSession = session.user;
+  } catch (error) {
+    setStatus(`Fehler: ${error.message}`);
+    return;
+  }
+
+  applyAreas(adminSession);
+  showAdminSection();
+  document.dispatchEvent(new CustomEvent("admin:ready", { detail: adminSession }));
+
+  if (!adminSession?.isAdmin) {
+    setStatus("Verwaltung bereit.", { quiet: true });
+    return;
+  }
+
   const results = await Promise.allSettled([
     loadSections(),
     loadContent(),
@@ -400,7 +559,12 @@ const initAdmin = async () => {
     loadEvents(),
     loadUsers(),
     loadAudit(),
+    loadRequests(),
   ]);
+
+  if (results[6].status === "rejected") {
+    showSetupMessage(requestsList, results[6].reason.message);
+  }
 
   if (results[5].status === "rejected") {
     showSetupMessage(auditList, results[5].reason.message);
@@ -429,5 +593,48 @@ const initAdmin = async () => {
   const failed = results.filter((result) => result.status === "rejected").length;
   setStatus(failed ? `${failed} Bereich(e) brauchen noch Supabase-Setup.` : "Adminbereich bereit.", { quiet: !failed });
 };
+
+// Immer nur einen Bereich zeigen statt alle untereinander; der #Anker wählt ihn aus.
+const adminSections = [...document.querySelectorAll(".admin-section")];
+
+const showAdminSection = () => {
+  const requested = window.location.hash.slice(1);
+  const allowed = adminSections.filter((section) => section.dataset.allowed === "1");
+  const active = allowed.find((section) => section.id === requested) || allowed[0];
+
+  if (!active) {
+    adminSections.forEach((section) => {
+      section.hidden = true;
+    });
+    return;
+  }
+
+  adminSections.forEach((section) => {
+    section.hidden = section !== active;
+  });
+  document.querySelectorAll(".admin-tabs a").forEach((link) => {
+    if (link.getAttribute("href") === `#${active.id}`) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
+};
+
+window.addEventListener("hashchange", () => {
+  showAdminSection();
+  window.scrollTo({ top: 0, behavior: "instant" });
+});
+
+document.querySelector("[data-run-jobs]").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  runAction(async () => {
+    const result = await api("/api/staff/jobs/run", { method: "POST", body: "{}" });
+    window.alert(result.summary.length ? result.summary.join("\n") : "Nichts zu tun.");
+  }, "Automatik ausgeführt.").finally(() => {
+    button.disabled = false;
+  });
+});
 
 initAdmin();

@@ -17,9 +17,12 @@ const { createSupabaseAdminClient, createSupabaseClient } = require("../utils/su
 loadEnvFile();
 
 const ROOT = path.join(__dirname, "..");
+// Mit CHECK_BASE_URL (z. B. http://localhost:8787 von "npm run cf:dev") wird ein bereits
+// laufender Server geprüft, statt server.js selbst zu starten.
+const EXTERNAL_BASE_URL = (process.env.CHECK_BASE_URL || "").replace(/\/$/, "");
 const PORT = 3900 + Math.floor(Math.random() * 90);
-const BASE_URL = `http://127.0.0.1:${PORT}`;
-const TABLES = ["member_events", "site_content", "articles", "site_sections", "event_rsvps", "admin_audit_log", "profiles"];
+const BASE_URL = EXTERNAL_BASE_URL || `http://127.0.0.1:${PORT}`;
+const TABLES = ["member_events", "site_content", "articles", "site_sections", "event_rsvps", "admin_audit_log", "profiles", "membership_requests", "account_links", "push_subscriptions", "presales", "rate_limits", "push_queue"];
 
 let failures = 0;
 const ok = (message) => console.log(`  ✔ ${message}`);
@@ -158,8 +161,12 @@ const runEndToEnd = async (admin) => {
   let server;
 
   try {
-    server = await startServer();
-    ok(`Server gestartet (Port ${PORT})`);
+    if (EXTERNAL_BASE_URL) {
+      ok(`Prüfe laufenden Server ${EXTERNAL_BASE_URL}`);
+    } else {
+      server = await startServer();
+      ok(`Server gestartet (Port ${PORT})`);
+    }
 
     const health = await createBrowser()("/api/health");
     check(health.status === 200 && health.data.ok, "Health-Check meldet Datenbank erreichbar", JSON.stringify(health.data));
@@ -248,7 +255,8 @@ const runEndToEnd = async (admin) => {
     check(Boolean(foreignRsvp), "Mitglied kann nicht im Namen anderer zusagen");
     const { error: memberEventInsert } = await memberClient.from("articles").insert({ title: "hack", excerpt: "x", body: "x" });
     check(Boolean(memberEventInsert), "Mitglied kann keine Artikel anlegen");
-    await memberClient.auth.signOut();
+    // Nur diese Sitzung beenden; die Browser-Sitzung des Mitglieds wird unten noch gebraucht.
+    await memberClient.auth.signOut({ scope: "local" });
 
     const foreignOrigin = await fetch(`${BASE_URL}/api/logout`, { method: "POST", headers: { Origin: "https://evil.example" } });
     check(foreignOrigin.status === 403, "Anfragen von fremden Seiten werden abgelehnt");
@@ -281,13 +289,70 @@ const runEndToEnd = async (admin) => {
     const selfDelete = await adminBrowser(`/api/admin/users/${adminUser.id}`, { method: "DELETE" });
     check(selfDelete.status === 400, "Admin kann sich nicht selbst löschen");
 
+    // Mitgliedsantrag -> Freischalten -> Passwort über den Einladungslink festlegen
+    const applicantEmail = `check-join-${suffix}@example.com`;
+    const joinRequest = await createBrowser()("/api/site/join-request", {
+      method: "POST",
+      body: { name: `Test Antrag ${suffix}`, email: applicantEmail, message: "Automatischer Test" },
+    });
+    check(joinRequest.status === 200, "Antrag „Mitglied werden“ wird angenommen", JSON.stringify(joinRequest.data));
+
+    const botRequest = await createBrowser()("/api/site/join-request", {
+      method: "POST",
+      body: { name: "Bot", email: `check-bot-${suffix}@example.com`, website: "https://spam.example" },
+    });
+    const requests = await adminBrowser("/api/admin/requests");
+    const pending = Array.isArray(requests.data) ? requests.data.find((item) => item.email === applicantEmail) : null;
+    check(Boolean(pending), "Antrag erscheint im Adminbereich", JSON.stringify(requests.data).slice(0, 200));
+    check(
+      botRequest.status === 200 && !requests.data?.some?.((item) => item.email === `check-bot-${suffix}@example.com`),
+      "Spam-Bots werden still verworfen"
+    );
+
+    const requestsAsMember = await memberBrowser("/api/admin/requests");
+    check(requestsAsMember.status === 403, "Mitglieder sehen keine Anträge", `Status ${requestsAsMember.status}`);
+
+    if (pending) {
+      const approved = await adminBrowser(`/api/admin/requests/${pending.id}/approve`, { method: "POST" });
+      check(approved.status === 201 && approved.data?.path?.startsWith("/willkommen.html#"), "Freischalten erzeugt Einladungslink", JSON.stringify(approved.data));
+      const { data: listed } = await admin.auth.admin.listUsers();
+      const applicant = listed.users.find((item) => item.email === applicantEmail);
+      if (applicant) created.users.push(applicant.id);
+
+      const token = approved.data?.path?.split("#")[1] || "";
+      const applicantBrowser = createBrowser();
+      const linkInfo = await applicantBrowser("/api/account/link", { method: "POST", body: { token } });
+      check(linkInfo.status === 200 && linkInfo.data.purpose === "invite", "Einladungslink ist gültig", JSON.stringify(linkInfo.data));
+
+      const shortPassword = await applicantBrowser("/api/account/link", { method: "PUT", body: { token, password: "kurz" } });
+      check(shortPassword.status === 400, "Zu kurzes Passwort wird abgelehnt");
+
+      const activated = await applicantBrowser("/api/account/link", { method: "PUT", body: { token, password } });
+      const applicantSession = await applicantBrowser("/api/session");
+      check(activated.status === 200 && applicantSession.data.authenticated, "Über den Link festgelegtes Passwort loggt direkt ein", JSON.stringify(activated.data));
+
+      const reused = await createBrowser()("/api/account/link", { method: "POST", body: { token } });
+      check(reused.status === 410, "Einladungslink funktioniert nur einmal");
+
+      if (applicant) {
+        const reset = await adminBrowser(`/api/admin/users/${applicant.id}/link`, { method: "POST" });
+        check(reset.status === 201 && reset.data.purpose === "reset", "Admin kann Link zum Zurücksetzen erzeugen", JSON.stringify(reset.data));
+      }
+    }
+
+    const fakeLink = await createBrowser()("/api/account/link", { method: "POST", body: { token: "x".repeat(43) } });
+    check(fakeLink.status === 410, "Ausgedachte Links werden abgelehnt");
+
     const logout = await memberBrowser("/api/logout", { method: "POST" });
     const afterLogout = await memberBrowser("/api/session");
     check(logout.status === 200 && !afterLogout.data.authenticated, "Logout funktioniert");
 
-    const logLines = server.output.join("");
-    check(/INFO POST \/api\/login status=200/.test(logLines), "Server schreibt Logs");
-    check(!logLines.includes(password), "Passwörter erscheinen nicht im Log");
+    // Die Logs eines fremden Servers sind hier nicht sichtbar.
+    if (server) {
+      const logLines = server.output.join("");
+      check(/INFO POST \/api\/login status=200/.test(logLines), "Server schreibt Logs");
+      check(!logLines.includes(password), "Passwörter erscheinen nicht im Log");
+    }
   } catch (error) {
     fail("Durchlauf abgebrochen", error.message);
   } finally {
@@ -295,6 +360,7 @@ const runEndToEnd = async (admin) => {
     if (created.articleId) await admin.from("articles").delete().eq("id", created.articleId);
     if (created.eventId) await admin.from("member_events").delete().eq("id", created.eventId);
     await admin.from("admin_audit_log").delete().like("target_label", `%${suffix}%`);
+    await admin.from("membership_requests").delete().like("email", `check-%-${suffix}@example.com`);
     for (const id of created.users) {
       await admin.from("admin_audit_log").delete().eq("actor_id", id);
       const { error } = await admin.auth.admin.deleteUser(id);

@@ -9,3 +9,7 @@ yarn-error.log*
 dist/
 build/
 coverage/
+.wrangler/
+.dev.vars
+mail-preview.html
+supabase/.temp/

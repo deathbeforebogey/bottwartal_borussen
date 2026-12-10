@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#ffe500" />
+    <link rel="icon" type="image/jpeg" href="/assets/fanclub-logo.jpeg" />
+    <link rel="apple-touch-icon" href="/assets/fanclub-logo.jpeg" />
+    <link rel="preload" href="/assets/fonts/anton.woff2" as="font" type="font/woff2" crossorigin />
+    <title>Willkommen | Bottwartal Borussen</title>
+    <meta name="referrer" content="no-referrer" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body class="page-auth">
+    <main class="auth">
+      <section class="auth-wall" aria-hidden="true">
+        <a class="brand brand-dark" href="/" tabindex="-1">
+          <img src="/assets/fanclub-logo.jpeg" alt="" width="44" height="44" />
+          <span class="brand-text"><strong>Bottwartal Borussen</strong><small>BVB-Fanclub</small></span>
+        </a>
+        <div class="auth-wall-body">
+          <img class="auth-wall-logo" src="/assets/fanclub-logo.jpeg" alt="" width="160" height="160" />
+          <p class="auth-wall-title">Schön, dass<br />du da bist.</p>
+        </div>
+      </section>
+
+      <section class="auth-panel" aria-labelledby="login-title">
+        <a class="back-link" href="/">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18.75 8.25 12 15 5.25" /></svg>
+          Zur Startseite
+        </a>
+
+        <div class="auth-form-wrap">
+          <h1 id="login-title" data-link-title>Willkommen</h1>
+          <p class="muted" data-link-intro>Dein Link wird geprüft …</p>
+
+          <form class="form" data-link-form novalidate hidden>
+            <div class="field">
+              <span class="label">E-Mail</span>
+              <p class="readonly" data-link-email></p>
+            </div>
+            <!-- Für Passwort-Manager: Konto und neues Passwort gehören zusammen -->
+            <input class="visually-hidden" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" data-link-username />
+
+            <div class="field">
+              <label for="password">Neues Passwort</label>
+              <div class="password-field">
+                <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required aria-describedby="password-hint" />
+                <button class="reveal" type="button" data-reveal="password" aria-label="Passwort anzeigen" aria-pressed="false">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.25 12S5.25 5.25 12 5.25 21.75 12 21.75 12 18.75 18.75 12 18.75 2.25 12 2.25 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+                </button>
+              </div>
+              <p class="hint" id="password-hint">Mindestens 10 Zeichen.</p>
+            </div>
+
+            <div class="field">
+              <label for="password-repeat">Passwort wiederholen</label>
+              <input id="password-repeat" name="passwordRepeat" type="password" autocomplete="new-password" maxlength="72" required />
+            </div>
+
+            <p class="form-message is-error" data-link-message role="alert"></p>
+            <button class="button button-yellow button-block" type="submit" data-link-submit>Passwort speichern</button>
+          </form>
+
+          <p class="auth-help muted">
+            Probleme mit dem Link? Schreib uns an
+            <a href="mailto:bottwartal.borussen09@web.de">bottwartal.borussen09@web.de</a>.
+          </p>
+        </div>
+
+        <footer class="auth-footer">
+          <a href="/impressum.html">Impressum</a>
+          <a href="/datenschutz.html">Datenschutz</a>
+        </footer>
+      </section>
+    </main>
+
+    <script src="/willkommen.js" defer></script>
+  </body>
+</html>

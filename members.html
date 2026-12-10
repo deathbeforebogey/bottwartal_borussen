@@ -6,7 +6,10 @@
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/jpeg" href="/assets/fanclub-logo.jpeg" />
-    <link rel="apple-touch-icon" href="/assets/fanclub-logo.jpeg" />
+    <link rel="apple-touch-icon" href="/assets/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Borussen" />
     <link rel="preload" href="/assets/fonts/anton.woff2" as="font" type="font/woff2" crossorigin />
     <title>Mitgliederbereich | Bottwartal Borussen</title>
     <link rel="stylesheet" href="/app.css" />
@@ -32,6 +35,11 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="15" rx="2" /><path d="M3.75 9.75h16.5M8.25 3v4.5M15.75 3v4.5" /></svg>
           <span>Termine</span>
           <span class="tab-badge" data-open-badge hidden></span>
+        </a>
+        <a href="#tickets" data-view-link="tickets">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 7.5A1.5 1.5 0 0 1 5.25 6h13.5a1.5 1.5 0 0 1 1.5 1.5V9a3 3 0 0 0 0 6v1.5a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V15a3 3 0 0 0 0-6Z" /><path d="M14.25 6v1.5M14.25 11.25v1.5M14.25 16.5V18" /></svg>
+          <span>Tickets</span>
+          <span class="tab-badge" data-tickets-badge hidden></span>
         </a>
         <a href="#spielplan" data-view-link="spielplan">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.25 20.25V12M9.75 20.25V6.75M14.25 20.25v-6M18.75 20.25V3.75" /></svg>
@@ -65,8 +73,23 @@
 
         <div class="dash">
           <div class="dash-main">
+            <section class="panel checkin-panel" data-checkin-panel aria-labelledby="checkin-title" hidden>
+              <div class="panel-head">
+                <h2 id="checkin-title">Heute im Stadion?</h2>
+              </div>
+              <div data-checkin></div>
+            </section>
+
             <div data-scoreboard></div>
             <a class="text-link scoreboard-more" href="#spielplan">Ganzer Spielplan der Saison</a>
+
+            <section class="panel" data-org-teaser-panel aria-labelledby="org-teaser-title" hidden>
+              <div class="panel-head">
+                <h2 id="org-teaser-title">Tickets &amp; Fahrten</h2>
+                <a class="text-link" href="#tickets">Alle ansehen</a>
+              </div>
+              <ul class="org-teaser" data-org-teaser></ul>
+            </section>
 
             <section class="panel" aria-labelledby="next-term-title">
               <div class="panel-head">
@@ -80,6 +103,11 @@
           </div>
 
           <div class="dash-side">
+            <section class="panel" data-polls-panel aria-labelledby="polls-title" hidden>
+              <h2 id="polls-title">Abstimmungen</h2>
+              <div class="polls" data-polls></div>
+            </section>
+
             <section class="panel" aria-labelledby="news-title">
               <h2 id="news-title">Neues aus dem Fanclub</h2>
               <div class="feed" data-news aria-live="polite">
@@ -87,14 +115,6 @@
                 <div class="skeleton skeleton-line short"></div>
               </div>
             </section>
-
-            <a class="panel panel-link" href="https://www.kicktipp.de/bottwartal-borussen" target="_blank" rel="noopener noreferrer">
-              <span>
-                <strong>Kicktipp-Tippspiel</strong>
-                <span class="muted">Unser Tippspiel der Bottwartal Borussen. Öffnet kicktipp.de in einem neuen Tab.</span>
-              </span>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 4.5h6v6M19.5 4.5 10.5 13.5M18 13.5v5.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 5.25 6h5.25" /></svg>
-            </a>
           </div>
         </div>
       </section>
@@ -107,6 +127,27 @@
         </div>
         <div class="term-list" data-terms>
           <div class="skeleton skeleton-term"></div>
+          <div class="skeleton skeleton-term"></div>
+        </div>
+      </section>
+
+      <!-- Tickets & Fahrten -->
+      <section class="view" data-view="tickets" aria-labelledby="tickets-title" hidden>
+        <div class="view-head">
+          <h1 id="tickets-title">Tickets &amp; Fahrten</h1>
+          <p class="muted">Karten beantragen, bei Fahrten mitfahren, Wartelisten im Blick. Vergeben wird nach Treuepunkten, bei Gleichstand entscheidet das Los.</p>
+        </div>
+        <section class="panel presale-panel" id="vorverkauf" aria-labelledby="presale-title">
+          <div class="panel-head">
+            <h2 id="presale-title">BVB-Vorverkauf</h2>
+            <a class="button button-yellow button-small" href="/ticketshop" target="_blank" rel="noopener">Zum Ticketshop</a>
+          </div>
+          <div data-presales aria-live="polite">
+            <div class="skeleton skeleton-term"></div>
+          </div>
+        </section>
+
+        <div class="game-list" data-games aria-live="polite">
           <div class="skeleton skeleton-term"></div>
         </div>
       </section>
@@ -226,6 +267,19 @@
               </dl>
             </div>
 
+            <section class="panel" aria-labelledby="points-title">
+              <div class="panel-head">
+                <h2 id="points-title">Treuepunkte</h2>
+                <span class="muted" data-points-window></span>
+              </div>
+              <div data-points></div>
+            </section>
+
+            <section class="panel" aria-labelledby="fee-title">
+              <h2 id="fee-title">Mitgliedsbeitrag</h2>
+              <div data-fee></div>
+            </section>
+
             <section class="panel" aria-labelledby="my-rsvps-title">
               <h2 id="my-rsvps-title">Deine Zusagen</h2>
               <ul class="my-rsvps" data-my-rsvps></ul>
@@ -234,19 +288,78 @@
 
           <div class="profile-forms">
             <form class="panel form" data-profile-form novalidate>
-              <h2>Anzeigename</h2>
+              <h2>Dein Profil</h2>
               <p class="muted">Erscheint in der Mitgliederliste und bei deinen Zusagen.</p>
               <div class="field">
                 <label for="displayName">Name</label>
                 <input id="displayName" name="displayName" autocomplete="nickname" minlength="2" maxlength="40" required />
               </div>
               <div class="field">
+                <label for="clubSince">Mitglied im Fanclub seit <span class="muted">(Jahr)</span></label>
+                <input id="clubSince" name="clubSince" type="number" inputmode="numeric" min="1900" step="1" placeholder="z. B. 2015" autocomplete="off" />
+              </div>
+              <label class="check-field"><input type="checkbox" name="foundingMember" /> Ich bin Gründungsmitglied</label>
+              <p class="hint">Aufgaben wie Vorstand oder Ticketwart trägt der Admin ein.</p>
+              <div class="field">
                 <span class="label">E-Mail</span>
                 <p class="readonly" data-profile-email>–</p>
                 <p class="hint">Deine E-Mail sehen nur du und der Vorstand. Ändern kann sie der Vorstand.</p>
               </div>
               <p class="form-message" data-form-message role="status"></p>
-              <button class="button button-yellow" type="submit">Name speichern</button>
+              <button class="button button-yellow" type="submit">Profil speichern</button>
+            </form>
+
+            <form class="panel form" data-details-form novalidate>
+              <h2>Angaben für Tickets &amp; Fahrten</h2>
+              <p class="muted">Sehen nur du und die Zuständigen (Ticketwart, Fahrtenwart, Vorstand).</p>
+              <div class="field">
+                <label for="bvbMemberNumber">BVB-Mitgliedsnummer</label>
+                <input id="bvbMemberNumber" name="bvbMemberNumber" inputmode="numeric" maxlength="20" autocomplete="off" />
+                <p class="hint">Brauchen wir für die Kartenbestellung beim BVB.</p>
+              </div>
+              <div class="field">
+                <label for="phone">Handynummer</label>
+                <input id="phone" name="phone" type="tel" maxlength="30" autocomplete="tel" />
+                <p class="hint">Für Rückfragen am Spieltag und auf der Fahrt.</p>
+              </div>
+              <div class="field">
+                <label for="emergencyContact">Notfallkontakt <span class="muted">(optional)</span></label>
+                <input id="emergencyContact" name="emergencyContact" maxlength="120" placeholder="Name und Telefonnummer" autocomplete="off" />
+              </div>
+              <label class="check-field"><input type="checkbox" name="hasSeasonTicket" /> Ich habe eine Dauerkarte</label>
+              <label class="check-field"><input type="checkbox" name="emailNotifications" /> Erinnerungen und Ergebnisse per E-Mail</label>
+              <p class="form-message" data-form-message role="status"></p>
+              <button class="button button-yellow" type="submit">Angaben speichern</button>
+            </form>
+
+            <section class="panel form" data-push-panel aria-labelledby="push-title">
+              <h2 id="push-title">Benachrichtigungen aufs Handy</h2>
+              <p class="muted" data-push-text>Wird geprüft …</p>
+              <p class="form-message" data-form-message role="status"></p>
+              <button class="button button-ghost-dark" type="button" data-push-toggle hidden>Benachrichtigungen einschalten</button>
+            </section>
+
+            <form class="panel form presale-form" data-presale-form novalidate>
+              <h2>Erinnerung vor dem BVB-Vorverkauf</h2>
+              <p class="muted">Push aufs Handy kurz bevor der Vorverkauf beim BVB startet. Kommt auf jedem Gerät an, auf dem du Benachrichtigungen eingeschaltet hast.</p>
+              <label class="check-field"><input type="checkbox" name="enabled" /> Vorverkaufs-Erinnerungen bekommen</label>
+              <fieldset class="presale-options" data-presale-options>
+                <legend>Wann?</legend>
+                <label class="check-field"><input type="checkbox" name="before15" /> 15 Minuten vorher</label>
+                <label class="check-field"><input type="checkbox" name="before2" /> 2 Minuten vorher</label>
+              </fieldset>
+              <fieldset class="presale-options" data-presale-options>
+                <legend>Welcher Vorverkauf?</legend>
+                <label class="check-field"><input type="checkbox" name="members" /> Mitglieder-Vorverkauf</label>
+                <label class="check-field"><input type="checkbox" name="public" /> Freier Vorverkauf</label>
+              </fieldset>
+              <fieldset class="presale-options" data-presale-options>
+                <legend>Welche Spiele?</legend>
+                <label class="check-field"><input type="checkbox" name="home" /> Heimspiele</label>
+                <label class="check-field"><input type="checkbox" name="away" /> Auswärtsspiele</label>
+              </fieldset>
+              <p class="form-message" data-form-message role="status"></p>
+              <button class="button button-yellow" type="submit">Einstellungen speichern</button>
             </form>
 
             <form class="panel form" data-password-form novalidate>
@@ -273,6 +386,24 @@
               <p class="form-message" data-form-message role="status"></p>
               <button class="button button-yellow" type="submit">Passwort ändern</button>
             </form>
+
+            <form class="panel form danger-zone" data-delete-form novalidate>
+              <h2>Konto löschen</h2>
+              <p class="muted">
+                Löscht dein Konto sofort und endgültig: Profil, Zusagen, Kartenanträge, Fahrten, Check-ins und Treuepunkte.
+                Das lässt sich nicht rückgängig machen. Der Vorstand bekommt eine kurze Info.
+              </p>
+              <div class="field">
+                <label for="deletePassword">Dein Passwort</label>
+                <input id="deletePassword" name="password" type="password" autocomplete="current-password" required />
+              </div>
+              <div class="field">
+                <label for="deleteConfirm">Zur Bestätigung <strong>LÖSCHEN</strong> eintippen</label>
+                <input id="deleteConfirm" name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+              </div>
+              <p class="form-message" data-form-message role="status"></p>
+              <button class="button button-danger" type="submit">Konto endgültig löschen</button>
+            </form>
           </div>
         </div>
       </section>
@@ -282,6 +413,7 @@
 
     <script src="/scoreboard.js" defer></script>
     <script src="/members.js" defer></script>
+    <script src="/members-org.js" defer></script>
     <script src="/spielplan.js" defer></script>
   </body>
 </html>

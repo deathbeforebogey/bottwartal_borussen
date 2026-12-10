@@ -1,0 +1,43 @@
+# Cloudflare Workers: npm run cf:dev (lokal) bzw. npm run cf:deploy
+name = "bottwartal-borussen"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Jede Anfrage geht zuerst durch den Worker: Sicherheits-Header, Login-Schutz für
+# members.html/admin.html und die 404-Seite bleiben genau wie beim Node-Server.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "none"
+
+[vars]
+NODE_ENV = "production"
+# Adresse der Seite für Links in automatischen Mails (Cron kennt keine Anfrage-Adresse).
+# Nach dem Umzug auf die eigene Domain hier eintragen, z. B. "https://www.bottwartal-borussen.de".
+SITE_URL = ""
+# "test": alle Mails gehen nur an NOTIFY_EMAIL (Betreff zeigt den eigentlichen Empfänger).
+# Erst auf "live" stellen, wenn Mitglieder echte Mails bekommen sollen.
+MAIL_MODE = "test"
+
+# Automatik, auf viele kleine Aufrufe verteilt (Gratis-Plan: 50 Anfragen nach außen pro Aufruf):
+# - jede Minute: Push-Erinnerungen 15 und 2 Minuten vor Vorverkaufsstart, Pushs verschicken
+# - Minute 0–8 jeder Viertelstunde: je ein Schritt (Spielplan, Vorverkaufstermine, Erinnerungen,
+#   Ticketvergabe, Fahrtlisten …), siehe worker.js. Wer die Zeilen ändert, muss worker.js anpassen.
+[triggers]
+crons = ["* * * * *", "0-8,15-23,30-38,45-53 * * * *"]
+
+[observability]
+enabled = true
+
+# Secrets (nicht hier eintragen!):
+#   npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
+#   npx wrangler secret put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+#   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   npx wrangler secret put RESEND_API_KEY
+#   npx wrangler secret put NOTIFY_EMAIL
+#   npx wrangler secret put VAPID_PUBLIC_KEY      (npm run push:keys)
+#   npx wrangler secret put VAPID_PRIVATE_KEY
+#   npx wrangler secret put VAPID_SUBJECT         (z. B. mailto:vorstand@deine-domain.de)
