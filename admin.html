@@ -347,8 +347,17 @@
             Jemanden direkt einladen, Rollen ändern oder löschen. Passwort vergessen? „Link“ erzeugt einen
             Link, mit dem das Mitglied selbst ein neues Passwort festlegt.
           </p>
+          <div class="subtabs" role="tablist" aria-label="Mitglieder">
+            <button type="button" role="tab" data-member-view="list" aria-selected="true">Mitgliederliste <b class="subtab-count" data-users-count></b></button>
+            <button type="button" role="tab" data-member-view="form" aria-selected="false" data-member-form-tab>Neues Mitglied</button>
+          </div>
         </div>
-        <form class="admin-form" data-user-form>
+        <div class="member-list-wrap" data-member-panel="list">
+          <input class="member-search" type="search" placeholder="Name oder E-Mail suchen" aria-label="Mitglieder durchsuchen" data-users-search />
+          <div class="member-table" data-users-list></div>
+        </div>
+        <form class="admin-form member-form" data-user-form data-member-panel="form" hidden>
+          <h3 data-user-form-title>Neues Mitglied einladen</h3>
           <input type="hidden" name="id" />
           <label>E-Mail<input name="email" type="email" required /></label>
           <label>Anzeigename<input name="displayName" /></label>
@@ -366,9 +375,8 @@
             <label class="check-row"><input type="checkbox" name="functions" value="kassenwart" /> Kassenwart <span class="muted">(Beiträge)</span></label>
           </fieldset>
           <button class="button button-yellow" type="submit" data-user-submit>Einladen</button>
-          <button class="button button-ghost-dark" type="button" data-user-reset>Neu</button>
+          <button class="button button-ghost-dark" type="button" data-user-reset>Abbrechen</button>
         </form>
-        <div class="admin-list" data-users-list></div>
       </section>
 
       <section class="admin-section" id="protokoll" data-area="admin" hidden>

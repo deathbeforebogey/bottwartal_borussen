@@ -245,7 +245,11 @@ const showInviteLink = (link) => {
   const greeting = firstName && !firstName.includes("@") ? `Hallo ${firstName},` : "Hallo,";
   const isInvite = link.purpose === "invite";
   const text = isInvite
-    ? `${greeting}\n\nwillkommen bei den Bottwartal Borussen! Über diesen Link legst du dein Passwort fest und kommst direkt in den Mitgliederbereich:\n\n${url}\n\nDer Link gilt bis ${formatDate(link.expiresAt)}.`
+    ? `${greeting}\n\nÜber diesen Link legst du dein Passwort fest und kommst direkt in den Mitgliederbereich:\n${url}\nDer Link gilt bis ${formatDate(link.expiresAt)}.\n\n` +
+      `📱 Als App aufs Handy:\n` +
+      `🍏 iPhone: Link in Safari öffnen → Teilen-Symbol (Quadrat mit Pfeil) → „Zum Home-Bildschirm“\n` +
+      `🤖 Android: Link öffnen → Menü (⋮) → „App installieren“ oder „Zum Startbildschirm hinzufügen“\n\n` +
+      `Danach findest du die Seite wie eine normale App auf dem Startbildschirm. Push-Nachrichten (z. B. zum Vorverkauf) gehen auf dem iPhone nur, wenn die Seite so installiert ist.`
     : `${greeting}\n\nüber diesen Link legst du ein neues Passwort für den Mitgliederbereich der Bottwartal Borussen fest:\n\n${url}\n\nDer Link gilt bis ${formatDate(link.expiresAt)}.`;
 
   inviteDialog.querySelector("[data-invite-title]").textContent = isInvite ? "Einladungslink" : "Link zum Zurücksetzen";
@@ -329,61 +333,119 @@ const loadRequests = async () => {
 
 const FUNCTION_NAMES = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
 
-const loadUsers = async () => {
-  const users = await api("/api/admin/users");
+// Mitglieder: Unterseiten „Mitgliederliste“ und „Neues Mitglied“, Liste kompakt mit Suche.
+const usersSearch = document.querySelector("[data-users-search]");
+const usersCount = document.querySelector("[data-users-count]");
+const userFormTitle = document.querySelector("[data-user-form-title]");
+const memberFormTab = document.querySelector("[data-member-form-tab]");
+let allUsers = [];
+
+const showMemberView = (view) => {
+  document.querySelectorAll("[data-member-view]").forEach((tab) => {
+    tab.setAttribute("aria-selected", String(tab.dataset.memberView === view));
+  });
+  document.querySelectorAll("[data-member-panel]").forEach((panel) => {
+    panel.hidden = panel.dataset.memberPanel !== view;
+  });
+};
+
+const setUserFormMode = (user) => {
+  userFormTitle.textContent = user ? `${user.displayName || user.email} bearbeiten` : "Neues Mitglied einladen";
+  memberFormTab.textContent = user ? "Bearbeiten" : "Neues Mitglied";
+  userSubmit.textContent = user ? "Speichern" : "Einladen";
+};
+
+document.querySelectorAll("[data-member-view]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    if (tab.dataset.memberView === "form" && formDataId(userForm)) {
+      resetForm(userForm);
+      setUserFormMode(null);
+    }
+    showMemberView(tab.dataset.memberView);
+  });
+});
+
+const renderUsers = () => {
+  const query = usersSearch.value.trim().toLowerCase();
+  const users = query
+    ? allUsers.filter((user) => `${user.displayName || ""} ${user.email}`.toLowerCase().includes(query))
+    : allUsers;
+  usersCount.textContent = allUsers.length ? String(allUsers.length) : "";
+
+  if (!users.length) {
+    usersList.innerHTML = `<p class="admin-empty">${query ? "Niemand gefunden." : "Noch keine Mitglieder."}</p>`;
+    return;
+  }
+
   usersList.innerHTML = users
-    .map(
-      (user) => `
-        <article class="admin-row">
-          <div>
-            <strong>${escapeHtml(user.email)}</strong>
-            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${user.role === "admin" ? "Admin" : "Mitglied"}${
-              user.functions?.length ? ` · ${escapeHtml(user.functions.map((fn) => FUNCTION_NAMES[fn] || fn).join(", "))}` : ""
-            } · ${user.last_sign_in_at ? `zuletzt da ${escapeHtml(formatDateTime(user.last_sign_in_at))}` : "noch nicht aktiviert"}</span>
+    .map((user) => {
+      const tags = [
+        user.role === "admin" ? "Admin" : "",
+        ...(user.functions || []).map((fn) => FUNCTION_NAMES[fn] || fn),
+      ].filter(Boolean);
+      const active = Boolean(user.last_sign_in_at);
+      return `
+        <div class="member-row">
+          <div class="member-name">
+            <strong>${escapeHtml(user.displayName || user.email)}</strong>
+            ${user.displayName ? `<span>${escapeHtml(user.email)}</span>` : ""}
           </div>
-          <button type="button" data-edit-user="${escapeHtml(user.id)}">Bearbeiten</button>
-          <button type="button" data-link-user="${escapeHtml(user.id)}" title="${user.last_sign_in_at ? "Link zum Zurücksetzen des Passworts" : "Einladungslink erneut erzeugen"}">Link</button>
-          <button type="button" data-delete-user="${escapeHtml(user.id)}">Löschen</button>
-        </article>
-      `
-    )
+          <div class="member-tags">${tags.map((tag) => `<b>${escapeHtml(tag)}</b>`).join("")}</div>
+          <div class="member-seen${active ? "" : " is-pending"}">${
+            active ? `zuletzt ${escapeHtml(formatDateTime(user.last_sign_in_at))}` : "nicht aktiviert"
+          }</div>
+          <div class="member-actions">
+            <button type="button" data-edit-user="${escapeHtml(user.id)}">Bearbeiten</button>
+            <button type="button" data-link-user="${escapeHtml(user.id)}" title="${active ? "Link zum Zurücksetzen des Passworts" : "Einladungslink erneut erzeugen"}">Link</button>
+            <button type="button" class="is-danger" data-delete-user="${escapeHtml(user.id)}">Löschen</button>
+          </div>
+        </div>
+      `;
+    })
     .join("");
+};
 
-  usersList.querySelectorAll("[data-edit-user]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const user = users.find((item) => item.id === button.dataset.editUser);
-      fillForm(userForm, {
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName || "",
-        role: user.role,
-        functions: user.functions || [],
-      });
-      userSubmit.textContent = "Speichern";
-    });
-  });
+usersSearch.addEventListener("input", renderUsers);
 
-  usersList.querySelectorAll("[data-link-user]").forEach((button) => {
-    button.addEventListener("click", () => {
-      button.disabled = true;
-      runAction(async () => {
-        showInviteLink(await api(`/api/admin/users/${button.dataset.linkUser}/link`, { method: "POST", body: "{}" }));
-      }, "Link erstellt.").finally(() => {
-        button.disabled = false;
-      });
-    });
-  });
+usersList.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
 
-  usersList.querySelectorAll("[data-delete-user]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const user = users.find((item) => item.id === button.dataset.deleteUser);
-      if (!confirmDelete(user.email)) return;
-      runAction(async () => {
-        await api(`/api/admin/users/${user.id}`, { method: "DELETE" });
-        await loadUsers();
-      }, "Mitglied gelöscht.");
+  if (button.dataset.editUser) {
+    const user = allUsers.find((item) => item.id === button.dataset.editUser);
+    fillForm(userForm, {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName || "",
+      role: user.role,
+      functions: user.functions || [],
     });
-  });
+    setUserFormMode(user);
+    showMemberView("form");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  } else if (button.dataset.linkUser) {
+    button.disabled = true;
+    runAction(async () => {
+      showInviteLink(await api(`/api/admin/users/${button.dataset.linkUser}/link`, { method: "POST", body: "{}" }));
+    }, "Link erstellt.").finally(() => {
+      button.disabled = false;
+    });
+  } else if (button.dataset.deleteUser) {
+    const user = allUsers.find((item) => item.id === button.dataset.deleteUser);
+    if (!confirmDelete(user.email)) return;
+    runAction(async () => {
+      await api(`/api/admin/users/${user.id}`, { method: "DELETE" });
+      await loadUsers();
+    }, "Mitglied gelöscht.");
+  }
+});
+
+const loadUsers = async () => {
+  allUsers = await api("/api/admin/users");
+  allUsers.sort((a, b) =>
+    (a.displayName || a.email).localeCompare(b.displayName || b.email, "de", { sensitivity: "base" })
+  );
+  renderUsers();
 };
 
 contentForm.addEventListener("submit", (event) => {
@@ -467,7 +529,8 @@ userForm.addEventListener("submit", (event) => {
       body: JSON.stringify(payload),
     });
     resetForm(userForm);
-    userSubmit.textContent = "Einladen";
+    setUserFormMode(null);
+    showMemberView("list");
     await loadUsers();
     if (!id) showInviteLink(result);
   }, formDataId(userForm) ? "Mitglied gespeichert." : "Konto angelegt. Jetzt den Link weitergeben.");
@@ -477,7 +540,8 @@ document.querySelector("[data-article-reset]").addEventListener("click", () => r
 document.querySelector("[data-event-reset]").addEventListener("click", () => resetForm(eventForm));
 document.querySelector("[data-user-reset]").addEventListener("click", () => {
   resetForm(userForm);
-  userSubmit.textContent = "Einladen";
+  setUserFormMode(null);
+  showMemberView("list");
 });
 document.querySelector("[data-section-reset]").addEventListener("click", () => {
   resetForm(sectionForm);

@@ -2437,6 +2437,184 @@ input[type="checkbox"] {
   color: var(--yellow);
 }
 
+/* Mitglieder: Unterseiten und kompakte Liste */
+#mitglieder.admin-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.subtabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.subtabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--on-dark-muted);
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.subtabs button:hover {
+  color: var(--on-dark);
+}
+
+.subtabs button[aria-selected="true"] {
+  border-bottom-color: var(--yellow);
+  color: var(--on-dark);
+}
+
+.subtab-count {
+  color: var(--on-dark-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.member-list-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+.member-search {
+  max-width: 360px;
+}
+
+.member-table {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ink);
+  overflow: hidden;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 150px auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 8px 6px 14px;
+  font-size: 0.9rem;
+}
+
+.member-row + .member-row {
+  border-top: 1px solid var(--line);
+}
+
+.member-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.member-name {
+  min-width: 0;
+}
+
+.member-name strong,
+.member-name span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.member-name span,
+.member-seen {
+  color: var(--on-dark-muted);
+  font-size: 0.82rem;
+}
+
+.member-seen {
+  font-variant-numeric: tabular-nums;
+}
+
+.member-seen.is-pending {
+  color: var(--yellow);
+}
+
+.member-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.member-tags b {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+
+.member-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.member-actions button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--on-dark-muted);
+  font-weight: 600;
+  font-size: 0.85rem;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.member-actions button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--on-dark);
+}
+
+.member-actions button.is-danger:hover {
+  color: var(--error-text);
+}
+
+.member-table .admin-empty {
+  padding: 16px;
+}
+
+.member-form {
+  max-width: 640px;
+}
+
+.member-form h3 {
+  font-size: 1.15rem;
+}
+
+@media (max-width: 760px) {
+  .member-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 10px 8px 10px 12px;
+  }
+
+  .member-tags,
+  .member-seen {
+    grid-column: 1;
+  }
+
+  .member-actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    flex-direction: column;
+  }
+
+  .member-search {
+    max-width: none;
+  }
+}
+
 /* Fenster mit dem Einladungslink */
 .invite-dialog {
   width: min(560px, calc(100vw - 32px));
