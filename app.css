@@ -4475,3 +4475,81 @@ button.text-link {
 [data-polls-list] .admin-row > div {
   flex: 1 1 100%;
 }
+
+/* --- BVB-Vorverkauf (members-org.js) ---------------------------------------------- */
+
+.presale-panel {
+  margin-bottom: 16px;
+}
+
+.presale-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.presale {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.4fr) 1fr;
+  gap: 6px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.presale.is-running {
+  border-color: var(--yellow);
+}
+
+.presale-when {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.presale-when .muted {
+  font-size: 0.85rem;
+}
+
+.presale-what {
+  display: grid;
+  gap: 2px;
+}
+
+.presale-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.presale-source {
+  margin-top: 12px;
+}
+
+@media (max-width: 560px) {
+  .presale {
+    grid-template-columns: 1fr;
+  }
+}
+
+.presale-options {
+  display: grid;
+  gap: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.presale-options legend {
+  margin-top: 6px;
+  color: var(--on-dark-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.presale-options:disabled {
+  opacity: 0.45;
+}

@@ -3,7 +3,8 @@
 //
 // Mitglieder-API:  /api/member/...   (eingeloggt)
 // Verwaltungs-API: /api/staff/...    (Admin oder passende Aufgabe im Verein, siehe AREAS)
-// Automatik:       runScheduledJobs() (Cloudflare Cron alle 15 Minuten, siehe wrangler.toml)
+// Automatik:       runScheduledJobs() alle 15 Minuten, runMinuteJobs() jede Minute (Vorverkauf-
+//                  Erinnerungen), beides per Cloudflare Cron, siehe wrangler.toml und worker.js
 //
 // Geschrieben wird mit der Service Role, nachdem der Server Login, Rechte und Fristen geprüft
 // hat. Plätze und Nachrücken laufen in Datenbank-Funktionen (supabase/migrations/003_…).
@@ -12,6 +13,7 @@ const { log } = require("../utils/log");
 const { sendMail, sendMany, notifyAddresses } = require("../utils/mailer");
 const push = require("../utils/push");
 const { findStadium, distanceMeters } = require("../utils/stadiums");
+const presale = require("../utils/presale");
 const { berlinLocalToIso, isoToBerlinLocal, formatBerlin, seasonOf } = require("../utils/time");
 const { notice, listTable } = require("../mail-templates");
 
@@ -35,6 +37,15 @@ const REMINDER_BEFORE_MS = 48 * 60 * 60 * 1000;
 const FINAL_LIST_BEFORE_MS = 24 * 60 * 60 * 1000;
 const TRIP_AUTO_FINISH_MS = 3 * 24 * 60 * 60 * 1000;
 const GAME_SYNC_EVERY_MS = 6 * 60 * 60 * 1000;
+const PRESALE_SYNC_EVERY_MS = 60 * 60 * 1000;
+// Erinnerungen vor Vorverkaufsstart. window: bis wie viele Minuten vorher sie noch rausgeht,
+// falls ein Cron-Lauf ausfällt (danach übernimmt die nächste Stufe).
+const PRESALE_ALERTS = [
+  { pref: "before15", minutes: 15, latest: 5 },
+  { pref: "before2", minutes: 2, latest: 0 },
+];
+const DEFAULT_PRESALE_PUSH = { enabled: true, before15: true, before2: true, members: true, public: true, home: true, away: true };
+const PRESALE_PHASE_LABELS = { members: "Mitglieder-Vorverkauf", public: "Freier Vorverkauf", other: "Vorverkauf" };
 
 const DEFAULT_POINT_RULES = { checkin_home: 1, checkin_away: 2, trip: 2, ticket_allocated: 0, window: "season" };
 const POINT_WINDOWS = { season: "aktuelle Saison", two_seasons: "aktuelle und letzte Saison", all: "alle Saisons" };
@@ -177,7 +188,7 @@ const createOrg = (ctx) => {
   // --- Benachrichtigen ----------------------------------------------------------------------
 
   // Push an bestimmte Mitglieder (userIds) oder an alle (null).
-  const notifyPush = async (admin, { userIds = null, title, body = "", url = "/members.html" }) => {
+  const notifyPush = async (admin, { userIds = null, title, body = "", url = "/members.html", options = {} }) => {
     if (userIds && !userIds.length) return 0;
 
     const rows = userIds ? userIds.map((userId) => ({ user_id: userId, title, body, url })) : [{ user_id: null, title, body, url }];
@@ -196,7 +207,7 @@ const createOrg = (ctx) => {
 
     await Promise.all(
       (subscriptions || []).map(async ({ endpoint }) => {
-        const result = await push.sendPush(endpoint);
+        const result = await push.sendPush(endpoint, options);
         if (result === "ok") sent += 1;
         if (result === "gone") await admin.from("push_subscriptions").delete().eq("endpoint", endpoint);
       })
@@ -627,9 +638,158 @@ const createOrg = (ctx) => {
     return { added, changed };
   };
 
+  // --- BVB-Vorverkauf ------------------------------------------------------------------------
+
+  const presalePrefs = (raw) => {
+    const prefs = { ...DEFAULT_PRESALE_PUSH };
+    Object.keys(DEFAULT_PRESALE_PUSH).forEach((key) => {
+      if (raw && typeof raw[key] === "boolean") prefs[key] = raw[key];
+    });
+    return prefs;
+  };
+
+  const wantsPresale = (prefs, row, alert) =>
+    prefs.enabled &&
+    prefs[alert.pref] &&
+    (row.phase === "other" || prefs[row.phase]) &&
+    (row.bvb_home === null || (row.bvb_home ? prefs.home : prefs.away));
+
+  // Termine von bvb.de übernehmen. Findet der Parser nichts (Seite umgebaut, nicht erreichbar),
+  // bleibt die gespeicherte Liste stehen.
+  const syncPresales = async (admin, { force = false } = {}) => {
+    const state = await getSetting(admin, "presale_sync", { at: 0 });
+    if (!force && Date.now() - Number(state.at || 0) < PRESALE_SYNC_EVERY_MS) return null;
+
+    let entries;
+    try {
+      entries = await presale.fetchPresales();
+    } catch (error) {
+      await setSetting(admin, "presale_sync", { ...state, at: Date.now(), error: error.message });
+      throw error;
+    }
+
+    if (!entries.length) {
+      await setSetting(admin, "presale_sync", { ...state, at: Date.now(), error: "Keine Termine in der Tabelle gefunden" });
+      log("warn", "Vorverkaufstabelle leer oder nicht lesbar", { url: presale.PRESALE_URL });
+      return { found: 0 };
+    }
+
+    const nowIso = new Date().toISOString();
+    must(await admin.from("presales").upsert(entries.map((entry) => ({ ...entry, updated_at: nowIso })), { onConflict: "key" }), "Vorverkauf");
+
+    const stored = must(await admin.from("presales").select("key"), "Vorverkauf");
+    const current = new Set(entries.map((entry) => entry.key));
+    const gone = stored.map((row) => row.key).filter((key) => !current.has(key));
+    if (gone.length) must(await admin.from("presales").delete().in("key", gone), "Vorverkauf");
+
+    await setSetting(admin, "presale_sync", { at: Date.now(), okAt: Date.now(), count: entries.length, error: "" });
+    return { found: entries.length, removed: gone.length };
+  };
+
+  // Läuft jede Minute: Push 15 und 2 Minuten vor Vorverkaufsstart an alle, die das wollen.
+  // Starten mehrere Vorverkäufe gleichzeitig, bekommt jedes Mitglied eine gemeinsame Nachricht
+  // (der Service Worker holt nur die neueste ab, zwei Pushes würden denselben Text zeigen).
+  const runPresaleAlerts = async (admin) => {
+    const now = Date.now();
+    const rows = must(
+      await admin
+        .from("presales")
+        .select("*")
+        .eq("has_time", true)
+        .gt("starts_at", new Date(now).toISOString())
+        .lte("starts_at", new Date(now + (PRESALE_ALERTS[0].minutes * 60 + 30) * 1000).toISOString()),
+      "Vorverkauf"
+    );
+    let sent = 0;
+
+    for (const alert of PRESALE_ALERTS) {
+      const kind = `presale_${alert.minutes}`;
+      const due = rows.filter((row) => {
+        const remaining = new Date(row.starts_at).getTime() - now;
+        return remaining <= (alert.minutes * 60 + 30) * 1000 && remaining > alert.latest * 60 * 1000;
+      });
+
+      // Erst eintragen (wie once()), damit kein paralleler Lauf dieselbe Erinnerung schickt.
+      const claimed = [];
+      for (const row of due) {
+        const ref = `${row.key}|${row.starts_at}`;
+        const { error } = await admin.from("mail_log").insert({ kind, ref });
+        if (!error) claimed.push({ row, ref });
+        else if (error.code !== "23505") log("error", "mail_log nicht beschreibbar", { error: error.message });
+      }
+      if (!claimed.length) continue;
+
+      try {
+        const subscriptions = must(await admin.from("push_subscriptions").select("user_id"), "Push-Abos");
+        const userIds = [...new Set(subscriptions.map((item) => item.user_id))];
+        const details = await loadDetails(admin, userIds);
+
+        // Mitglieder mit denselben passenden Terminen bekommen dieselbe Nachricht.
+        const groups = new Map();
+        userIds.forEach((id) => {
+          const prefs = presalePrefs(details.get(id)?.presale_push);
+          const matching = claimed.filter(({ row }) => wantsPresale(prefs, row, alert));
+          if (!matching.length) return;
+          const signature = matching.map(({ ref }) => ref).join("\n");
+          if (!groups.has(signature)) groups.set(signature, { matching, users: [] });
+          groups.get(signature).users.push(id);
+        });
+
+        const counts = new Map(claimed.map(({ ref }) => [ref, 0]));
+        for (const { matching, users } of groups.values()) {
+          const first = matching[0].row;
+          const remaining = Math.min(...matching.map(({ row }) => new Date(row.starts_at).getTime())) - now;
+          const minutes = Math.max(1, Math.round(remaining / 60000));
+          const describe = (row) => `${row.opponent}${row.bvb_home === null ? "" : row.bvb_home ? " (Heim)" : " (auswärts)"}`;
+          const start = formatBerlin(first.starts_at, { hour: "2-digit", minute: "2-digit" });
+          const single = matching.length === 1;
+
+          await notifyPush(admin, {
+            userIds: users,
+            title: (single ? `In ${minutes} Min.: ${first.phase_label || PRESALE_PHASE_LABELS[first.phase]}` : `In ${minutes} Min.: BVB-Vorverkauf für ${matching.length} Spiele`).slice(0, 120),
+            body: (single
+              ? [describe(first), first.competition, `Start ${start} Uhr`, first.info]
+              : [matching.map(({ row }) => `${describe(row)}, ${row.phase_label || PRESALE_PHASE_LABELS[row.phase]}`).join(" · "), `Start ${start} Uhr`]
+            )
+              .filter(Boolean)
+              .join(" · ")
+              .slice(0, 300),
+            url: "/ticketshop",
+            // Nach dem Start nützt die Erinnerung nichts mehr: dann verwerfen statt verspätet zustellen.
+            options: { ttl: Math.ceil(remaining / 1000), urgency: "high" },
+          });
+          matching.forEach(({ ref }) => counts.set(ref, counts.get(ref) + users.length));
+          sent += users.length;
+        }
+
+        for (const [ref, recipients] of counts) {
+          await admin.from("mail_log").update({ recipients }).eq("kind", kind).eq("ref", ref);
+        }
+      } catch (error) {
+        // Eintrag zurücknehmen, damit der nächste Lauf (eine Minute später) es noch mal versucht.
+        for (const { ref } of claimed) await admin.from("mail_log").delete().eq("kind", kind).eq("ref", ref);
+        throw error;
+      }
+    }
+    return sent;
+  };
+
+  // Für den Cron jede Minute: nur das, was auf die Minute genau sein muss.
+  const runMinuteJobs = async () => {
+    const admin = createSupabaseAdminClient();
+    if (!admin) return [];
+    try {
+      const sent = await runPresaleAlerts(admin);
+      return sent ? [`Vorverkauf-Erinnerungen: ${sent}`] : [];
+    } catch (error) {
+      log("error", "Vorverkauf-Erinnerungen fehlgeschlagen", { error: error.message, context: error.context });
+      return [];
+    }
+  };
+
   // --- Automatik (Cron) --------------------------------------------------------------------
 
-  const runScheduledJobs = async (siteUrl) => {
+  const runScheduledJobs = async (siteUrl, { forceSync = false } = {}) => {
     const admin = createSupabaseAdminClient();
     const summary = [];
 
@@ -653,6 +813,8 @@ const createOrg = (ctx) => {
     const soonIso = new Date(now + REMINDER_BEFORE_MS).toISOString();
 
     await step("Spielplan", () => syncGames(admin).catch((error) => (log("warn", "Spielplan nicht übernommen", { error: error.message }), null)));
+    await step("Vorverkaufstermine", () => syncPresales(admin, { force: forceSync }).catch((error) => (log("warn", "Vorverkaufstermine nicht übernommen", { error: error.message }), null)));
+    await step("Vorverkauf-Erinnerungen", () => runPresaleAlerts(admin));
 
     // 1. Erinnerung 48 Stunden vor Antragsschluss an alle, die noch keine Karte beantragt haben.
     await step("Ticket-Erinnerungen", async () => {
@@ -1205,6 +1367,41 @@ const createOrg = (ctx) => {
     must(await admin.from("poll_votes").delete().eq("poll_id", poll.id).eq("user_id", user.id), "Stimme");
     must(await admin.from("poll_votes").insert(choices.map((index) => ({ poll_id: poll.id, user_id: user.id, option_index: index }))), "Stimme");
     ok(response);
+  });
+
+  // BVB-Vorverkauf: anstehende Termine und eigene Erinnerungs-Einstellungen
+  on("GET", "/api/member/presales", async ({ response, admin, user }) => {
+    const since = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const [rows, details, state] = await Promise.all([
+      admin.from("presales").select("*").gte("starts_at", since).order("starts_at").limit(40).then((result) => must(result, "Vorverkauf")),
+      admin.from("member_details").select("presale_push").eq("user_id", user.id).maybeSingle(),
+      getSetting(admin, "presale_sync", { at: 0, okAt: 0 }),
+    ]);
+    ok(response, {
+      prefs: presalePrefs(details.data?.presale_push),
+      syncedAt: state.okAt ? new Date(state.okAt).toISOString() : null,
+      source: presale.PRESALE_URL,
+      shop: "/ticketshop",
+      presales: rows.map((row) => ({
+        key: row.key,
+        opponent: row.opponent,
+        bvbHome: row.bvb_home,
+        competition: row.competition,
+        match: row.match_label,
+        kickoff: row.kickoff,
+        phase: row.phase,
+        phaseLabel: row.phase_label || PRESALE_PHASE_LABELS[row.phase],
+        startsAt: row.starts_at,
+        hasTime: row.has_time,
+        info: row.info,
+      })),
+    });
+  });
+
+  on("PUT", "/api/member/presale-push", async ({ response, admin, user, body }) => {
+    const prefs = presalePrefs(body);
+    must(await admin.from("member_details").upsert({ user_id: user.id, presale_push: prefs, updated_at: new Date().toISOString() }, { onConflict: "user_id" }), "Einstellungen");
+    ok(response, { prefs });
   });
 
   // Push-Abo des Geräts
@@ -2050,7 +2247,7 @@ const createOrg = (ctx) => {
     "POST",
     "/api/staff/jobs/run",
     async ({ response, siteUrl }) => {
-      const summary = await runScheduledJobs(siteUrl);
+      const summary = await runScheduledJobs(siteUrl, { forceSync: true });
       response.auditLabel = "Automatik von Hand gestartet";
       ok(response, { summary });
     },
@@ -2075,7 +2272,7 @@ const createOrg = (ctx) => {
     }
   };
 
-  return { handle, runScheduledJobs, setFunctions, getStaffForUser, loadProfiles, FUNCTION_LABELS };
+  return { handle, runScheduledJobs, runMinuteJobs, setFunctions, getStaffForUser, loadProfiles, FUNCTION_LABELS };
 };
 
 module.exports = { createOrg, FUNCTIONS };

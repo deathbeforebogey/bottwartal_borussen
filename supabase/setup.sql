@@ -2,7 +2,7 @@
 -- NICHT VON HAND ÄNDERN: entsteht mit "npm run db:bundle" aus supabase/migrations/.
 -- Im Supabase Dashboard unter "SQL Editor" einfügen und ausführen.
 -- Kann gefahrlos mehrfach ausgeführt werden: Bestehende Daten bleiben erhalten.
--- Enthält: 001_base.sql, 002_members_and_roles.sql, 003_games_tickets_trips.sql, 004_checkins_points.sql, 005_fees_polls_push.sql
+-- Enthält: 001_base.sql, 002_members_and_roles.sql, 003_games_tickets_trips.sql, 004_checkins_points.sql, 005_fees_polls_push.sql, 006_presales.sql
 
 -- ============================================================
 -- 001_base.sql
@@ -863,3 +863,40 @@ alter table public.notifications enable row level security;
 -- Beide nur über den Server.
 
 insert into public.schema_migrations (version) values ('005_fees_polls_push') on conflict (version) do nothing;
+
+-- ============================================================
+-- 006_presales.sql
+-- ============================================================
+
+-- 006 Vorverkaufstermine des BVB und Push-Erinnerungen dazu.
+-- Die Termine übernimmt die Automatik stündlich von bvb.de (utils/presale.js).
+
+create table if not exists public.presales (
+  key text primary key check (char_length(key) <= 200),
+  opponent text not null check (char_length(opponent) <= 80),
+  -- true = Heimspiel, false = auswärts, null = unbekannt
+  bvb_home boolean,
+  competition text not null default '' check (char_length(competition) <= 60),
+  match_label text not null default '' check (char_length(match_label) <= 60),
+  kickoff timestamptz,
+  -- members = Mitglieder-Vorverkauf, public = freier Vorverkauf, other = sonstige Phase
+  phase text not null check (phase in ('members', 'public', 'other')),
+  phase_label text not null default '' check (char_length(phase_label) <= 60),
+  starts_at timestamptz not null,
+  -- false: Der BVB nennt nur den Tag, keine Uhrzeit (dann keine Minuten-Erinnerung).
+  has_time boolean not null default true,
+  info text not null default '' check (char_length(info) <= 120),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists presales_starts_idx on public.presales (starts_at);
+
+alter table public.presales enable row level security;
+-- Nur über den Server.
+
+-- Einstellungen je Mitglied für die Vorverkaufs-Erinnerungen.
+alter table public.member_details
+  add column if not exists presale_push jsonb not null
+  default '{"enabled": true, "before15": true, "before2": true, "members": true, "public": true, "home": true, "away": true}'::jsonb;
+
+insert into public.schema_migrations (version) values ('006_presales') on conflict (version) do nothing;

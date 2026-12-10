@@ -145,6 +145,17 @@
           <h1 id="tickets-title">Tickets &amp; Fahrten</h1>
           <p class="muted">Karten beantragen, bei Fahrten mitfahren, Wartelisten im Blick. Vergeben wird nach Treuepunkten, bei Gleichstand entscheidet das Los.</p>
         </div>
+        <section class="panel presale-panel" id="vorverkauf" aria-labelledby="presale-title">
+          <div class="panel-head">
+            <h2 id="presale-title">BVB-Vorverkauf</h2>
+            <a class="button button-yellow button-small" href="/ticketshop" target="_blank" rel="noopener">Zum Ticketshop</a>
+          </div>
+          <div data-presales aria-live="polite">
+            <div class="skeleton skeleton-term"></div>
+          </div>
+          <p class="org-meta presale-source" data-presale-source></p>
+        </section>
+
         <div class="game-list" data-games aria-live="polite">
           <div class="skeleton skeleton-term"></div>
         </div>
@@ -330,6 +341,29 @@
               <p class="form-message" data-form-message role="status"></p>
               <button class="button button-ghost-dark" type="button" data-push-toggle hidden>Benachrichtigungen einschalten</button>
             </section>
+
+            <form class="panel form presale-form" data-presale-form novalidate>
+              <h2>Erinnerung vor dem BVB-Vorverkauf</h2>
+              <p class="muted">Push aufs Handy kurz bevor der Vorverkauf beim BVB startet. Kommt auf jedem Gerät an, auf dem du Benachrichtigungen eingeschaltet hast.</p>
+              <label class="check-field"><input type="checkbox" name="enabled" /> Vorverkaufs-Erinnerungen bekommen</label>
+              <fieldset class="presale-options" data-presale-options>
+                <legend>Wann?</legend>
+                <label class="check-field"><input type="checkbox" name="before15" /> 15 Minuten vorher</label>
+                <label class="check-field"><input type="checkbox" name="before2" /> 2 Minuten vorher</label>
+              </fieldset>
+              <fieldset class="presale-options" data-presale-options>
+                <legend>Welcher Vorverkauf?</legend>
+                <label class="check-field"><input type="checkbox" name="members" /> Mitglieder-Vorverkauf</label>
+                <label class="check-field"><input type="checkbox" name="public" /> Freier Vorverkauf</label>
+              </fieldset>
+              <fieldset class="presale-options" data-presale-options>
+                <legend>Welche Spiele?</legend>
+                <label class="check-field"><input type="checkbox" name="home" /> Heimspiele</label>
+                <label class="check-field"><input type="checkbox" name="away" /> Auswärtsspiele</label>
+              </fieldset>
+              <p class="form-message" data-form-message role="status"></p>
+              <button class="button button-yellow" type="submit">Einstellungen speichern</button>
+            </form>
 
             <form class="panel form" data-password-form novalidate>
               <h2>Passwort ändern</h2>

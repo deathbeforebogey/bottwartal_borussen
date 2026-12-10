@@ -4,7 +4,7 @@
 // die Login-Sperre liegt in Workers KV (Binding LOGIN_LIMITS), damit sie über alle Instanzen gilt.
 import core from "./server-core.js";
 
-const { configure, handleRequest, checkConfig, runScheduledJobs } = core;
+const { configure, handleRequest, checkConfig, runScheduledJobs, runMinuteJobs } = core;
 
 let env;
 let configured = false;
@@ -123,9 +123,12 @@ export default {
     return nodeResponse.toResponse();
   },
 
-  // Cron-Trigger (wrangler.toml): Erinnerungen, Ticketvergabe nach Antragsschluss, Listen per Mail.
+  // Cron-Trigger jede Minute (wrangler.toml). Alle 15 Minuten die volle Automatik (Erinnerungen,
+  // Ticketvergabe, Listen, Spielplan und Vorverkaufstermine abgleichen), dazwischen nur die
+  // Vorverkauf-Erinnerungen, die auf die Minute genau kommen müssen.
   async scheduled(event, workerEnv, context) {
     setup(workerEnv);
-    context.waitUntil(runScheduledJobs());
+    const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
+    context.waitUntil(minute % 15 === 0 ? runScheduledJobs() : runMinuteJobs());
   },
 };

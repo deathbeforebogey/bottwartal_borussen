@@ -13,6 +13,7 @@ const {
 const { log } = require("./utils/log");
 const { joinRequestMail } = require("./mail-templates");
 const { sendMail, notifyAddresses } = require("./utils/mailer");
+const { TICKETSHOP_URL } = require("./utils/presale");
 const { berlinLocalToIso, isoToBerlinLocal } = require("./utils/time");
 const { createOrg } = require("./features/org");
 
@@ -1797,6 +1798,14 @@ const handleApi = async (request, response, pathname) => {
     return true;
   }
 
+  // Kurzer Weg zum BVB-Ticketshop: Ziel der Vorverkaufs-Benachrichtigungen (der Service Worker
+  // öffnet nur Adressen dieser Seite).
+  if (pathname === "/ticketshop" && request.method === "GET") {
+    response.writeHead(302, { ...SECURITY_HEADERS, Location: TICKETSHOP_URL, "Cache-Control": "no-store" });
+    response.end();
+    return true;
+  }
+
   if (pathname === "/api/site/next-match" && request.method === "GET") {
     try {
       sendJson(response, 200, await loadNextMatch(), { "Cache-Control": "public, max-age=300" });
@@ -2102,5 +2111,7 @@ const checkConfig = () => {
 // Automatik (Erinnerungen, Vergabe, Listen per Mail). Läuft auf Cloudflare per Cron
 // (wrangler.toml), unter Node mit JOBS=1 alle 15 Minuten (server.js).
 const runScheduledJobs = () => org.runScheduledJobs((process.env.SITE_URL || "").replace(/\/$/, ""));
+// Jede Minute: Vorverkauf-Erinnerungen (15 und 2 Minuten vor Start).
+const runMinuteJobs = () => org.runMinuteJobs();
 
-module.exports = { configure, handleRequest, checkConfig, runScheduledJobs, createAccountLink, randomPassword, PUBLIC_FILES, PUBLIC_DIRS };
+module.exports = { configure, handleRequest, checkConfig, runScheduledJobs, runMinuteJobs, createAccountLink, randomPassword, PUBLIC_FILES, PUBLIC_DIRS };

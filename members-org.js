@@ -1,4 +1,4 @@
-// Mitgliederbereich, Teil 2: Tickets & Fahrten, Check-in im Stadion, Abstimmungen,
+// Mitgliederbereich, Teil 2: Tickets & Fahrten, BVB-Vorverkauf, Check-in im Stadion, Abstimmungen,
 // Treuepunkte, Beitrag, Angaben für Tickets und Push-Benachrichtigungen.
 // Nutzt die Helfer aus members.js ($, $$, api, escapeHtml, toast, formMessage, withBusy).
 
@@ -25,6 +25,9 @@ const orgEls = {
   pushPanel: $("[data-push-panel]"),
   pushText: $("[data-push-text]"),
   pushToggle: $("[data-push-toggle]"),
+  presales: $("[data-presales]"),
+  presaleSource: $("[data-presale-source]"),
+  presaleForm: $("[data-presale-form]"),
 };
 
 const TZ = "Europe/Berlin";
@@ -506,6 +509,83 @@ orgEls.polls.addEventListener("submit", (event) => {
   });
 });
 
+// --- BVB-Vorverkauf -------------------------------------------------------------------------------
+
+const PRESALE_PREFS = ["enabled", "before15", "before2", "members", "public", "home", "away"];
+
+const presaleItem = (item) => {
+  const started = new Date(item.startsAt).getTime() <= Date.now();
+  const time = item.hasTime ? `${fmt(item.startsAt, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(item.startsAt, { hour: "2-digit", minute: "2-digit" })} Uhr` : fmt(item.startsAt, { weekday: "short", day: "numeric", month: "short" });
+  const venue = item.bvbHome === null ? "" : `<span class="pill">${item.bvbHome ? "Heim" : "Auswärts"}</span>`;
+  return `
+    <li class="presale${started ? " is-running" : ""}">
+      <div class="presale-when">
+        <strong>${escapeHtml(time)}</strong>
+        ${started ? '<span class="pill pill-hot">Läuft</span>' : `<span class="muted">${escapeHtml(untilText(item.startsAt))}</span>`}
+      </div>
+      <div class="presale-what">
+        <p class="presale-team"><strong>${escapeHtml(item.opponent)}</strong> ${venue}</p>
+        <p class="org-meta">${escapeHtml([item.phaseLabel, item.info].filter(Boolean).join(" · "))}</p>
+        <p class="org-meta">${escapeHtml([item.competition, item.match ? `Spiel: ${item.match}` : ""].filter(Boolean).join(" · "))}</p>
+      </div>
+    </li>`;
+};
+
+const loadPresales = async () => {
+  try {
+    const data = await api("/api/member/presales");
+    org.presales = data;
+    const upcoming = data.presales.filter((item) => new Date(item.startsAt).getTime() > Date.now());
+    const running = data.presales.filter((item) => new Date(item.startsAt).getTime() <= Date.now());
+    const list = [...running, ...upcoming];
+
+    orgEls.presales.innerHTML = list.length
+      ? `<ul class="presale-list">${list.map(presaleItem).join("")}</ul>`
+      : `<p class="muted">Gerade sind keine Vorverkaufstermine angekündigt. Sobald der BVB neue nennt, stehen sie hier, und du bekommst kurz vor dem Start Bescheid.</p>`;
+
+    orgEls.presaleSource.innerHTML = `Quelle: <a class="text-link" href="${escapeHtml(data.source)}" target="_blank" rel="noopener">Vorverkaufstermine auf bvb.de</a>${
+      data.syncedAt ? ` · abgeglichen ${escapeHtml(dateTime(data.syncedAt))}` : ""
+    }. Auswärtskarten verkauft der gastgebende Verein, Termine dafür stehen nicht immer hier.`;
+
+    const form = orgEls.presaleForm;
+    PRESALE_PREFS.forEach((name) => {
+      form.elements[name].checked = Boolean(data.prefs[name]);
+    });
+    syncPresaleForm();
+  } catch (error) {
+    orgEls.presales.innerHTML = `<p class="muted">Vorverkaufstermine sind noch nicht eingerichtet.</p>`;
+    orgEls.presaleSource.textContent = "";
+  }
+};
+
+// Ohne Haken bei „Erinnerungen bekommen“ sind die Detail-Einstellungen ausgegraut.
+const syncPresaleForm = () => {
+  const on = orgEls.presaleForm.elements.enabled.checked;
+  $$("[data-presale-options]", orgEls.presaleForm).forEach((fieldset) => {
+    fieldset.disabled = !on;
+  });
+};
+
+orgEls.presaleForm.elements.enabled.addEventListener("change", syncPresaleForm);
+
+orgEls.presaleForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = orgEls.presaleForm;
+  const prefs = Object.fromEntries(PRESALE_PREFS.map((name) => [name, form.elements[name].checked]));
+  withBusy(form, async () => {
+    try {
+      if (prefs.enabled && !prefs.before15 && !prefs.before2) throw new Error("Bitte wähle mindestens einen Zeitpunkt.");
+      if (prefs.enabled && !prefs.members && !prefs.public) throw new Error("Bitte wähle mindestens eine Vorverkaufsphase.");
+      if (prefs.enabled && !prefs.home && !prefs.away) throw new Error("Bitte wähle Heim- oder Auswärtsspiele.");
+      await api("/api/member/presale-push", { method: "PUT", body: JSON.stringify(prefs) });
+      formMessage(form, "");
+      toast(prefs.enabled ? "Vorverkaufs-Erinnerungen gespeichert." : "Vorverkaufs-Erinnerungen ausgeschaltet.");
+    } catch (error) {
+      formMessage(form, error.message, true);
+    }
+  });
+});
+
 // --- Profil: Punkte, Beitrag, Angaben, Push -------------------------------------------------------
 
 const SOURCE_LABELS = { checkin: "Stadion", trip: "Fahrt", ticket: "Karte", event: "Termin", manual: "Vorstand" };
@@ -632,8 +712,8 @@ const renderPush = async () => {
   }
 
   pushText.textContent = subscription
-    ? "Auf diesem Gerät eingeschaltet: Du bekommst Bescheid bei neuen Ticketvergaben, Fahrten, Deadlines und wenn du nachrückst."
-    : "Bekomm Bescheid bei neuen Ticketvergaben, Fahrten, Deadlines und wenn du von der Warteliste nachrückst.";
+    ? "Auf diesem Gerät eingeschaltet: Du bekommst Bescheid bei neuen Ticketvergaben, Fahrten, Deadlines, wenn du nachrückst und kurz vor dem BVB-Vorverkauf."
+    : "Bekomm Bescheid bei neuen Ticketvergaben, Fahrten, Deadlines, wenn du von der Warteliste nachrückst und kurz bevor der BVB-Vorverkauf startet.";
   pushToggle.textContent = subscription ? "Auf diesem Gerät ausschalten" : "Benachrichtigungen einschalten";
   pushToggle.dataset.on = subscription ? "1" : "";
   pushToggle.hidden = false;
@@ -673,6 +753,7 @@ orgEls.pushToggle.addEventListener("click", async () => {
 document.addEventListener("member:ready", (event) => {
   org.session = event.detail;
   loadGames();
+  loadPresales();
   loadPolls();
   loadPoints();
   loadFee();
@@ -689,4 +770,5 @@ window.setInterval(() => {
 window.setInterval(() => {
   const editing = document.activeElement?.closest?.("[data-games] form");
   if (org.session && !document.hidden && !editing) loadGames();
+  if (org.session && !document.hidden && !orgEls.presaleForm.contains(document.activeElement)) loadPresales();
 }, 5 * 60 * 1000);

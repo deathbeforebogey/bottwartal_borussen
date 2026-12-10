@@ -7,7 +7,7 @@ const { loadEnvFile } = require("./utils/env");
 
 loadEnvFile();
 
-const { configure, handleRequest, checkConfig, runScheduledJobs } = require("./server-core");
+const { configure, handleRequest, checkConfig, runScheduledJobs, runMinuteJobs } = require("./server-core");
 const { log } = require("./utils/log");
 
 const ROOT = __dirname;
@@ -39,5 +39,7 @@ server.listen(PORT, () => {
     const run = () => runScheduledJobs().catch((error) => log("error", "Automatik fehlgeschlagen", { error: error.message }));
     setInterval(run, 15 * 60 * 1000);
     run();
+    // Vorverkauf-Erinnerungen müssen auf die Minute genau kommen.
+    setInterval(() => runMinuteJobs().catch(() => {}), 60 * 1000);
   }
 });

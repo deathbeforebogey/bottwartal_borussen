@@ -72,14 +72,16 @@ const isAllowedEndpoint = (endpoint) => {
 };
 
 // Schickt einen leeren Push. Gibt "gone" zurück, wenn das Abo nicht mehr existiert.
-const sendPush = async (endpoint) => {
+// ttl: Sekunden, die der Push-Dienst ihn zustellen darf (danach verfällt er, z. B. bei
+// Erinnerungen, die nach Vorverkaufsstart nichts mehr nützen). urgency: "high" weckt das Handy sofort.
+const sendPush = async (endpoint, { ttl = 86400, urgency = "normal" } = {}) => {
   if (!isConfigured() || !isAllowedEndpoint(endpoint)) return "skipped";
 
   try {
     const response = await fetch(endpoint, {
       method: "POST",
       signal: AbortSignal.timeout(8000),
-      headers: { Authorization: await vapidHeader(endpoint), TTL: "86400", Urgency: "normal", "Content-Length": "0" },
+      headers: { Authorization: await vapidHeader(endpoint), TTL: String(Math.max(0, Math.round(ttl))), Urgency: urgency, "Content-Length": "0" },
     });
 
     if (response.status === 404 || response.status === 410) return "gone";
