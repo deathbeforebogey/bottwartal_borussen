@@ -539,6 +539,10 @@ const loadPresales = async () => {
     const running = data.presales.filter((item) => new Date(item.startsAt).getTime() <= Date.now());
     const list = [...running, ...upcoming];
 
+    // Anstehende Starts auch unter „Termine“ zeigen.
+    state.presaleTerms = upcoming;
+    if (state.termsLoaded) renderTerms();
+
     orgEls.presales.innerHTML = list.length
       ? `<ul class="presale-list">${list.map(presaleItem).join("")}</ul>`
       : `<p class="muted">Gerade sind keine Vorverkaufstermine angekündigt. Sobald der BVB neue nennt, stehen sie hier, und du bekommst kurz vor dem Start Bescheid.</p>`;

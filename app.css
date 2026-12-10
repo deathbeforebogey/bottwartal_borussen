@@ -4553,3 +4553,17 @@ button.text-link {
 .presale-options:disabled {
   opacity: 0.45;
 }
+
+.term.is-presale .term-date {
+  border: 2px solid var(--yellow);
+  background: transparent;
+  color: var(--yellow);
+}
+
+.presale-term-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 12px;
+}

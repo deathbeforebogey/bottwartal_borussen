@@ -27,7 +27,8 @@ const RSVP = {
   no: { label: "Kann nicht", short: "abgesagt" },
 };
 
-const state = { session: null, terms: [], roster: [] };
+// presaleTerms: anstehende BVB-Vorverkaufsstarts, kommen aus members-org.js dazu.
+const state = { session: null, terms: [], termsLoaded: false, presaleTerms: [], roster: [] };
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // --- Hilfsfunktionen --------------------------------------------------------------
@@ -265,6 +266,35 @@ const termCard = (term, { compact = false } = {}) => `
     </div>
   </article>`;
 
+// BVB-Vorverkaufsstart als Eintrag in der Terminliste (ohne Zusagen).
+const presaleTermCard = (item) => {
+  const part = (options) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", ...options }).format(new Date(item.startsAt));
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(item.startsAt));
+  const venue = item.bvbHome === null ? "" : item.bvbHome ? " (Heim)" : " (auswärts)";
+  const time = item.hasTime ? `${part({ hour: "2-digit", minute: "2-digit" })} Uhr` : "Uhrzeit offen";
+  return `
+    <article class="term is-presale">
+      <div class="term-date" aria-hidden="true">
+        <span class="term-weekday">${escapeHtml(weekday(date))}</span>
+        <span class="term-day">${escapeHtml(part({ day: "numeric" }))}</span>
+        <span class="term-month">${escapeHtml(part({ month: "short" }))}</span>
+      </div>
+      <div class="term-body">
+        <p class="term-when">
+          <span class="pill pill-hot">BVB-Vorverkauf</span>
+          <time datetime="${escapeHtml(item.startsAt)}">${escapeHtml(weekday(date))}, ${escapeHtml(part({ day: "numeric", month: "short" }))} · ${escapeHtml(time)}</time>
+          <span>· ${escapeHtml(relativeDay(date))}</span>
+        </p>
+        <h3>${escapeHtml(item.phaseLabel)}: ${escapeHtml(item.opponent)}${escapeHtml(venue)}</h3>
+        <p class="term-desc">${escapeHtml([item.competition, item.match ? `Spiel: ${item.match}` : "", item.info].filter(Boolean).join(" · "))}</p>
+        <p class="presale-term-actions">
+          <a class="button button-yellow button-small" href="/ticketshop" target="_blank" rel="noopener">Zum Ticketshop</a>
+          <a class="text-link" href="#tickets">Alle Vorverkaufstermine</a>
+        </p>
+      </div>
+    </article>`;
+};
+
 // Balkenbreiten per CSSOM setzen (die CSP erlaubt keine Inline-Styles im HTML).
 const sizeBars = (root) => {
   $$("[data-bar]", root).forEach((bar) => {
@@ -284,16 +314,22 @@ const renderTerms = () => {
   els.openBadge.textContent = open;
   els.openBadge.setAttribute("aria-label", `${open} ohne Antwort`);
 
+  const termTime = (term) => new Date(term.startsAt || `${term.date}T12:00:00Z`).getTime();
+  const entries = [
+    ...terms.map((term) => ({ at: termTime(term), html: termCard(term) })),
+    ...state.presaleTerms.map((item) => ({ at: new Date(item.startsAt).getTime(), html: presaleTermCard(item) })),
+  ].sort((a, b) => a.at - b.at);
+
   if (!terms.length) {
     const empty = `
       <div class="empty">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="5.25" width="16.5" height="15" rx="2" /><path d="M3.75 9.75h16.5M8.25 3v4.5M15.75 3v4.5" /></svg>
         <p><strong>Gerade steht nichts an.</strong> Sobald der Vorstand einen Termin einträgt, erscheint er hier.</p>
       </div>`;
-    els.terms.innerHTML = empty;
+    els.terms.innerHTML = entries.length ? entries.map((entry) => entry.html).join("") : empty;
     els.nextTerm.innerHTML = empty;
   } else {
-    els.terms.innerHTML = terms.map((term) => termCard(term)).join("");
+    els.terms.innerHTML = entries.map((entry) => entry.html).join("");
     els.nextTerm.innerHTML = termCard(terms[0], { compact: true });
   }
 
@@ -306,6 +342,7 @@ const renderTerms = () => {
 const loadTerms = async () => {
   try {
     state.terms = await api("/api/member/terms");
+    state.termsLoaded = true;
     renderTerms();
   } catch (error) {
     const message = `<p class="error-text">Termine konnten nicht geladen werden. ${escapeHtml(error.message)}</p>`;
