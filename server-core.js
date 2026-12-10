@@ -174,23 +174,30 @@ const getClientIp = (request) =>
 // Für Logs: "max.mustermann@web.de" -> "ma***@web.de"
 const maskEmail = (email = "") => String(email).replace(/^(.{0,2})[^@]*@/, "$1***@");
 
-// Speicher für die Login-Sperre im Arbeitsspeicher. Auf Cloudflare Workers gibt es
-// mehrere, kurzlebige Instanzen; dort ersetzt worker.js ihn durch Workers KV.
+// Speicher für die Login-Sperre im Arbeitsspeicher (Node-Server). Auf Cloudflare Workers
+// gibt es mehrere, kurzlebige Instanzen; dort zählt die Datenbank (createDatabaseLimiterStore).
+// add() ändert den Zähler und gibt den neuen Stand zurück, ohne Pause dazwischen.
 const createMemoryStore = () => {
   const entries = new Map();
 
   return {
-    get: async (key) => entries.get(key) || null,
-    set: async (key, value) => {
+    add: async (key, delta, windowMs) => {
+      const now = Date.now();
+
       // Alte Einträge gelegentlich aufräumen, damit die Liste nicht wächst.
       if (entries.size > 5000) {
-        const now = Date.now();
         entries.forEach((entry, mapKey) => {
           if (now > entry.expiresAt) entries.delete(mapKey);
         });
       }
 
-      entries.set(key, value);
+      const entry = entries.get(key);
+      const next =
+        entry && now <= entry.expiresAt
+          ? { count: Math.max(entry.count + delta, 0), expiresAt: entry.expiresAt }
+          : { count: Math.max(delta, 0), expiresAt: now + windowMs };
+      entries.set(key, next);
+      return next.count;
     },
     delete: async (key) => {
       entries.delete(key);
@@ -198,30 +205,18 @@ const createMemoryStore = () => {
   };
 };
 
-// Zählt Fehlversuche je Schlüssel in einem Zeitfenster (Schutz gegen Passwort-Raten).
-const createLimiter = (name, maxFailures, windowMs = 15 * 60 * 1000) => {
+// Zählt Versuche je Schlüssel in einem Zeitfenster (Schutz gegen Passwort-Raten).
+// Gezählt wird VOR dem Versuch: Erst lesen und später schreiben ließe gleichzeitige
+// Anfragen alle durch, weil sie denselben alten Stand sehen.
+const createLimiter = (name, maxAttempts, windowMs = 15 * 60 * 1000) => {
   const store = () => (platform.limiterStore ||= createMemoryStore());
   const storeKey = (key) => `limit:${name}:${key}`;
 
-  const current = async (key) => {
-    const entry = await store().get(storeKey(key));
-
-    if (!entry || Date.now() > entry.expiresAt) {
-      return null;
-    }
-
-    return entry;
-  };
-
   return {
-    isBlocked: async (key) => ((await current(key))?.count || 0) >= maxFailures,
-    fail: async (key) => {
-      const entry = await current(key);
-      const next = entry
-        ? { count: entry.count + 1, expiresAt: entry.expiresAt }
-        : { count: 1, expiresAt: Date.now() + windowMs };
-      await store().set(storeKey(key), next, next.expiresAt);
-    },
+    // Zählt einen Versuch; true heißt: zu viele, abweisen.
+    hit: async (key) => (await store().add(storeKey(key), 1, windowMs)) > maxAttempts,
+    // Einen gezählten Versuch zurücknehmen (geglückt oder Störung bei Supabase).
+    undo: (key) => store().add(storeKey(key), -1, windowMs),
     clear: (key) => store().delete(storeKey(key)),
   };
 };
@@ -512,6 +507,9 @@ const sendNotification = async ({ subject, text, html, replyTo, skip = false }) 
 
 // Höchstens 5 Anträge je IP und Stunde.
 const joinRequestsByIp = createLimiter("join-ip", 5, 60 * 60 * 1000);
+// Höchstens 20 Antrags-Mails am Tag, egal von wie vielen IPs: Das Postfach des Fanclubs
+// lässt sich so nicht fluten. Weitere Anträge landen trotzdem im Adminbereich.
+const joinMailsPerDay = createLimiter("join-mail", 20, 24 * 60 * 60 * 1000);
 
 const getRequestId = (pathname, suffix = "") => {
   const match = pathname.match(new RegExp(`^/api/admin/requests/([^/]+)${suffix}$`));
@@ -1370,12 +1368,10 @@ const handleApi = async (request, response, pathname) => {
 
     const ip = getClientIp(request);
 
-    if (await joinRequestsByIp.isBlocked(ip)) {
+    if (await joinRequestsByIp.hit(ip)) {
       sendJson(response, 429, { error: "Zu viele Anfragen. Bitte versuch es später noch einmal." });
       return true;
     }
-
-    await joinRequestsByIp.fail(ip);
 
     const admin = createSupabaseAdminClient();
 
@@ -1384,21 +1380,37 @@ const handleApi = async (request, response, pathname) => {
       return true;
     }
 
-    // Wer zweimal schickt, erzeugt keinen zweiten Antrag, sondern aktualisiert den ersten.
-    const { error } = await admin
+    // Gibt es zu der Adresse schon einen offenen Antrag, bleibt er unverändert: Sonst könnte
+    // jeder, der die Adresse kennt, Name und Nachricht eines fremden Antrags überschreiben.
+    // Die Antwort ist dieselbe, damit niemand herausfinden kann, wer schon angefragt hat.
+    const { data: inserted, error } = await admin
       .from("membership_requests")
-      .upsert({ name, email, message, created_at: new Date().toISOString() }, { onConflict: "email" });
+      .upsert({ name, email, message }, { onConflict: "email", ignoreDuplicates: true })
+      .select("id");
 
     if (error) {
       sendServerError(response, error, "Antrag konnte nicht gespeichert werden");
       return true;
     }
 
+    if (!inserted?.length) {
+      log("info", "Mitgliedsantrag doppelt, ignoriert", { email: maskEmail(email) });
+      sendJson(response, 200, { ok: true });
+      return true;
+    }
+
     log("info", "Neuer Mitgliedsantrag", { email: maskEmail(email) });
     // Adressen unter example.com sind Testanträge (npm run check): keine Mail auslösen.
     // Aussehen und Text der Mail: mail-templates.js
+    const isTest = email.endsWith("@example.com");
+    const tooManyMails = !isTest && (await joinMailsPerDay.hit("all"));
+
+    if (tooManyMails) {
+      log("warn", "Mail zum Mitgliedsantrag ausgelassen (Tagesgrenze erreicht)", { email: maskEmail(email) });
+    }
+
     await sendNotification({
-      skip: email.endsWith("@example.com"),
+      skip: isTest || tooManyMails,
       replyTo: email,
       ...joinRequestMail({ name, email, message, siteUrl: getSiteOrigin(request) }),
     });
@@ -1471,7 +1483,8 @@ const handleApi = async (request, response, pathname) => {
 
     await admin.from("account_links").delete().eq("user_id", account.id);
 
-    const { data: signIn, error: signInError } = await createSupabaseClient().auth.signInWithPassword({
+    const client = createSupabaseClient();
+    const { data: signIn, error: signInError } = await client.auth.signInWithPassword({
       email: account.email,
       password,
     });
@@ -1480,6 +1493,13 @@ const handleApi = async (request, response, pathname) => {
       log("warn", "Anmelden nach Passwort-Festlegung fehlgeschlagen", { error: signInError?.message });
       sendJson(response, 200, { ok: true, authenticated: false });
       return true;
+    }
+
+    // Alle anderen Geräte abmelden: Wurde das Konto übernommen, fliegt der Fremde damit raus.
+    const { error: signOutError } = await client.auth.signOut({ scope: "others" });
+
+    if (signOutError) {
+      log("warn", "Andere Sitzungen konnten nicht beendet werden", { error: signOutError.message });
     }
 
     setAuthCookies(response, signIn.session);
@@ -1597,11 +1617,9 @@ const handleApi = async (request, response, pathname) => {
       return true;
     }
 
-    const blocked = await Promise.all([
-      loginByIpAndEmail.isBlocked(limitKey),
-      loginByIp.isBlocked(ip),
-      loginByEmail.isBlocked(email),
-    ]);
+    // Jeder Versuch zählt sofort; ein geglückter wird danach wieder abgezogen.
+    const blocked = await Promise.all([loginByIpAndEmail.hit(limitKey), loginByIp.hit(ip), loginByEmail.hit(email)]);
+    const undoAttempt = () => Promise.all([loginByIpAndEmail.undo(limitKey), loginByIp.undo(ip), loginByEmail.undo(email)]);
 
     if (blocked.some(Boolean)) {
       log("warn", "Login gesperrt (zu viele Fehlversuche)", { email: maskEmail(email), ip });
@@ -1616,6 +1634,7 @@ const handleApi = async (request, response, pathname) => {
     try {
       result = await createSupabaseClient().auth.signInWithPassword({ email, password });
     } catch (error) {
+      await undoAttempt();
       log("error", "Login fehlgeschlagen: Supabase-Konfiguration", { error: error.message });
       sendJson(response, 503, { error: SUPABASE_UNAVAILABLE_MESSAGE });
       return true;
@@ -1624,19 +1643,19 @@ const handleApi = async (request, response, pathname) => {
     const { data, error } = result;
 
     if (isSupabaseUnavailable(error)) {
+      await undoAttempt();
       log("error", "Login fehlgeschlagen: Supabase nicht erreichbar", { error: error.message });
       sendJson(response, 503, { error: SUPABASE_UNAVAILABLE_MESSAGE });
       return true;
     }
 
     if (error || !data.session) {
-      await Promise.all([loginByIpAndEmail.fail(limitKey), loginByIp.fail(ip), loginByEmail.fail(email)]);
       log("warn", "Login abgelehnt", { email: maskEmail(email), ip, reason: error?.message });
       sendJson(response, 401, { error: "E-Mail oder Passwort ist falsch." });
       return true;
     }
 
-    await loginByIpAndEmail.clear(limitKey);
+    await Promise.all([loginByIpAndEmail.clear(limitKey), loginByIp.undo(ip), loginByEmail.undo(email)]);
     setAuthCookies(response, data.session);
     log("info", "Login erfolgreich", { user: data.user.id.slice(0, 8) });
     sendJson(response, 200, { authenticated: true });
@@ -1902,12 +1921,6 @@ const handleApi = async (request, response, pathname) => {
     if (!auth) return true;
 
     const userKey = auth.user.id;
-
-    if (await passwordChangeByUser.isBlocked(userKey)) {
-      sendJson(response, 429, { error: "Zu viele Versuche. Bitte warte 15 Minuten." });
-      return true;
-    }
-
     const body = await readJsonBody(request);
     const currentPassword = String(body.currentPassword || "");
     const newPassword = String(body.newPassword || "");
@@ -1923,6 +1936,11 @@ const handleApi = async (request, response, pathname) => {
       return true;
     }
 
+    if (await passwordChangeByUser.hit(userKey)) {
+      sendJson(response, 429, { error: "Zu viele Versuche. Bitte warte 15 Minuten." });
+      return true;
+    }
+
     // Altes Passwort bestätigen lassen: Ein offen gelassenes Gerät reicht nicht zum Kontoübernehmen.
     const verifier = createSupabaseClient();
     const { error: verifyError } = await verifier.auth.signInWithPassword({
@@ -1931,11 +1949,11 @@ const handleApi = async (request, response, pathname) => {
     });
 
     if (isSupabaseUnavailable(verifyError)) {
+      await passwordChangeByUser.undo(userKey);
       throw httpError(503, SUPABASE_UNAVAILABLE_MESSAGE);
     }
 
     if (verifyError) {
-      await passwordChangeByUser.fail(userKey);
       sendJson(response, 400, { error: "Das aktuelle Passwort stimmt nicht." });
       return true;
     }
@@ -1968,17 +1986,16 @@ const handleApi = async (request, response, pathname) => {
     if (!auth) return true;
 
     const userKey = auth.user.id;
-
-    if (await accountDeleteByUser.isBlocked(userKey)) {
-      sendJson(response, 429, { error: "Zu viele Versuche. Bitte warte 15 Minuten." });
-      return true;
-    }
-
     const body = await readJsonBody(request);
     const password = String(body.password || "");
 
     if (body.confirm !== "LÖSCHEN") {
       sendJson(response, 400, { error: "Bitte tippe LÖSCHEN zur Bestätigung ein." });
+      return true;
+    }
+
+    if (await accountDeleteByUser.hit(userKey)) {
+      sendJson(response, 429, { error: "Zu viele Versuche. Bitte warte 15 Minuten." });
       return true;
     }
 
@@ -1989,11 +2006,11 @@ const handleApi = async (request, response, pathname) => {
     });
 
     if (isSupabaseUnavailable(verifyError)) {
+      await accountDeleteByUser.undo(userKey);
       throw httpError(503, SUPABASE_UNAVAILABLE_MESSAGE);
     }
 
     if (verifyError) {
-      await accountDeleteByUser.fail(userKey);
       sendJson(response, 400, { error: "Das Passwort stimmt nicht." });
       return true;
     }
@@ -2231,17 +2248,17 @@ const createDatabaseLimiterStore = () => {
   const hashed = (key) => crypto.createHash("sha256").update(key).digest("hex");
 
   return {
-    get: (key) =>
+    // Zählen und neuen Stand lesen in einer Anweisung (Funktion aus Migration 010).
+    add: (key, delta, windowMs) =>
       attempt(async (admin) => {
-        const { data, error } = await admin.from("rate_limits").select("count, expires_at").eq("key", hashed(key)).maybeSingle();
+        const { data, error } = await admin.rpc("rate_limit_add", {
+          p_key: hashed(key),
+          p_delta: delta,
+          p_window_seconds: Math.ceil(windowMs / 1000),
+        });
         fail(error);
-        return data ? { count: data.count, expiresAt: new Date(data.expires_at).getTime() } : null;
-      }, () => fallback.get(key)),
-    set: (key, value) =>
-      attempt(async (admin) => {
-        const row = { key: hashed(key), count: value.count, expires_at: new Date(value.expiresAt).toISOString() };
-        fail((await admin.from("rate_limits").upsert(row, { onConflict: "key" })).error);
-      }, () => fallback.set(key, value)),
+        return Number(data) || 0;
+      }, () => fallback.add(key, delta, windowMs)),
     delete: (key) =>
       attempt(async (admin) => {
         fail((await admin.from("rate_limits").delete().eq("key", hashed(key))).error);

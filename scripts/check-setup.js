@@ -126,6 +126,12 @@ const checkDatabase = async (admin) => {
     allTables &&= !error;
   }
 
+  // Login-Sperre zählt in einem Schritt (Migration 010). Probeschlüssel danach wieder löschen.
+  const probeKey = `check-${Date.now()}`;
+  const { error: limitError } = await admin.rpc("rate_limit_add", { p_key: probeKey, p_delta: 0, p_window_seconds: 60 });
+  check(!limitError, "Funktion rate_limit_add (Login-Sperre)", limitError && `${limitError.message} → supabase/setup.sql im SQL Editor ausführen`);
+  if (!limitError) await admin.from("rate_limits").delete().eq("key", probeKey);
+
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
 
   if (error) {

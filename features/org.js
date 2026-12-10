@@ -1123,6 +1123,14 @@ const createOrg = (ctx) => {
 
   const ok = (response, data = { ok: true }, status = 200) => sendJson(response, status, data);
 
+  // Wer verwaltet, trägt nichts für sich selbst ein (Punkte, Karten, Plätze, Beitrag): Das
+  // erledigt jemand anderes. Die eigenen Anträge laufen über den normalen Mitgliederbereich.
+  const notSelf = (user, targetId) => {
+    if (String(targetId) === user.id) {
+      throw httpError(403, "Einträge für dich selbst nimmt bitte jemand anderes aus dem Vorstand vor.");
+    }
+  };
+
   // ==== Mitglieder-API =========================================================================
 
   // Alles für den Tab „Tickets & Fahrten“ und den Check-in in einem Aufruf.
@@ -1658,6 +1666,7 @@ const createOrg = (ctx) => {
     "/api/staff/games/:gameId/checkins",
     async ({ response, admin, params, body, user }) => {
       if (!UUID.test(String(body.userId))) throw httpError(400, "Bitte ein Mitglied auswählen.");
+      notSelf(user, body.userId);
       const game = must(await admin.from("games").select("*").eq("id", params.gameId).single(), "Spiel");
       const { error } = await admin.from("checkins").insert({ game_id: game.id, user_id: body.userId, method: "manual" });
       if (error && error.code !== "23505") throw error;
@@ -1845,8 +1854,9 @@ const createOrg = (ctx) => {
   on(
     "POST",
     "/api/staff/rounds/:roundId/requests",
-    async ({ response, admin, params, body }) => {
+    async ({ response, admin, params, body, user }) => {
       if (!UUID.test(String(body.userId))) throw httpError(400, "Bitte ein Mitglied auswählen.");
+      notSelf(user, body.userId);
       const round = await loadRound(admin, params.roundId);
       const max = round.games?.is_special ? 1 : round.max_per_member;
       must(
@@ -1874,7 +1884,8 @@ const createOrg = (ctx) => {
   on(
     "PUT",
     "/api/staff/rounds/:roundId/requests/:userId",
-    async ({ response, admin, params, body, siteUrl }) => {
+    async ({ response, admin, params, body, siteUrl, user }) => {
+      notSelf(user, params.userId);
       const round = await loadRound(admin, params.roundId);
       const updates = { updated_at: new Date().toISOString() };
       if (body.status && ["requested", "allocated", "waitlist", "cancelled"].includes(body.status)) updates.status = body.status;
@@ -2000,8 +2011,9 @@ const createOrg = (ctx) => {
   on(
     "POST",
     "/api/staff/trips/:tripId/signups",
-    async ({ response, admin, params, body }) => {
+    async ({ response, admin, params, body, user }) => {
       if (!UUID.test(String(body.userId))) throw httpError(400, "Bitte ein Mitglied auswählen.");
+      notSelf(user, body.userId);
       const trip = await loadTrip(admin, params.tripId);
       must(
         await admin.from("trip_signups").upsert(
@@ -2019,7 +2031,8 @@ const createOrg = (ctx) => {
   on(
     "PUT",
     "/api/staff/trips/:tripId/signups/:userId",
-    async ({ response, admin, params, body, siteUrl }) => {
+    async ({ response, admin, params, body, siteUrl, user }) => {
+      notSelf(user, params.userId);
       const trip = await loadTrip(admin, params.tripId);
 
       if (body.status === "cancelled") {
@@ -2129,6 +2142,7 @@ const createOrg = (ctx) => {
     "/api/staff/points",
     async ({ response, admin, body, user }) => {
       if (!UUID.test(String(body.userId))) throw httpError(400, "Bitte ein Mitglied auswählen.");
+      notSelf(user, body.userId);
       const points = int(body.points, -100, 100, 0);
       if (!points) throw httpError(400, "Bitte eine Punktzahl ungleich 0 angeben.");
       const reason = clean(body.reason, 200);
@@ -2143,8 +2157,10 @@ const createOrg = (ctx) => {
   on(
     "DELETE",
     "/api/staff/points/:entryId",
-    async ({ response, admin, params }) => {
+    async ({ response, admin, params, user }) => {
       if (!/^\d+$/.test(params.entryId)) throw httpError(400, "Ungültige ID.");
+      const entry = must(await admin.from("points_ledger").select("user_id").eq("id", params.entryId).maybeSingle(), "Punkte");
+      if (entry) notSelf(user, entry.user_id);
       const deleted = must(await admin.from("points_ledger").delete().eq("id", params.entryId).select("reason, points"), "Punkte");
       response.auditLabel = deleted?.[0] ? `${deleted[0].points}: ${deleted[0].reason}` : "";
       ok(response);
@@ -2194,6 +2210,7 @@ const createOrg = (ctx) => {
     "PUT",
     "/api/staff/fees/:userId",
     async ({ response, admin, params, body, user }) => {
+      notSelf(user, params.userId);
       const season = /^\d{4}\/\d{2}$/.test(String(body.season)) ? body.season : seasonOf();
       if (body.paid) {
         const settings = await getSetting(admin, "fees", { amount_cents: 0 });
