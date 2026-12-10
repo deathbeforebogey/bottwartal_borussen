@@ -4,7 +4,7 @@
 // die Login-Sperre liegt in Workers KV (Binding LOGIN_LIMITS), damit sie über alle Instanzen gilt.
 import core from "./server-core.js";
 
-const { configure, handleRequest, checkConfig } = core;
+const { configure, handleRequest, checkConfig, runScheduledJobs } = core;
 
 let env;
 let configured = false;
@@ -121,5 +121,11 @@ export default {
     const nodeResponse = createNodeResponse();
     await handleRequest(toNodeRequest(request), nodeResponse);
     return nodeResponse.toResponse();
+  },
+
+  // Cron-Trigger (wrangler.toml): Erinnerungen, Ticketvergabe nach Antragsschluss, Listen per Mail.
+  async scheduled(event, workerEnv, context) {
+    setup(workerEnv);
+    context.waitUntil(runScheduledJobs());
   },
 };

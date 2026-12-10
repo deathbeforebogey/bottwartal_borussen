@@ -11,7 +11,10 @@
     "cf:dev": "npm run cf:build && wrangler dev",
     "cf:deploy": "npm run cf:build && wrangler deploy",
     "invite-admin": "node scripts/invite-admin.js",
-    "mail:preview": "node scripts/mail-preview.js"
+    "mail:preview": "node scripts/mail-preview.js",
+    "db:bundle": "node scripts/build-sql.js",
+    "push:keys": "node scripts/push-keys.js",
+    "jobs": "node scripts/run-jobs.js"
   },
   "engines": {
     "node": ">=20"

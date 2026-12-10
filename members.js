@@ -126,7 +126,7 @@ const showAlert = (message) => {
 
 // --- Ansichten (Hash-Navigation) --------------------------------------------------
 
-const VIEWS = ["spieltag", "termine", "spielplan", "mitglieder", "profil"];
+const VIEWS = ["spieltag", "termine", "tickets", "spielplan", "mitglieder", "profil"];
 
 const showView = (moveFocus) => {
   const requested = window.location.hash.slice(1);
@@ -255,7 +255,8 @@ const termCard = (term, { compact = false } = {}) => `
     <div class="term-body">
       <p class="term-when">
         <span class="pill${daysUntil(term.date) <= 1 ? " pill-hot" : ""}">${relativeDay(term.date)}</span>
-        <time datetime="${escapeHtml(term.date)}">${escapeHtml(weekday(term.date))}, ${escapeHtml(term.day)}. ${escapeHtml(term.month)} · ${escapeHtml(term.time)}</time>
+        <time datetime="${escapeHtml(term.startsAt || term.date)}">${escapeHtml(weekday(term.date))}, ${escapeHtml(term.day)}. ${escapeHtml(term.month)} · ${escapeHtml(term.time)}</time>
+        ${term.location ? `<span>· ${escapeHtml(term.location)}</span>` : ""}
       </p>
       <h3>${escapeHtml(term.title)}</h3>
       ${term.description ? `<p class="term-desc">${escapeHtml(term.description)}</p>` : ""}
@@ -429,7 +430,7 @@ const renderRoster = () => {
           <span class="avatar avatar-lg${member.isMe ? " is-me" : ""}" aria-hidden="true">${escapeHtml(initials(member.name))}</span>
           <span>
             <strong>${escapeHtml(member.name)}${member.isMe ? ' <span class="muted">(du)</span>' : ""}</strong>
-            <span class="muted">dabei seit ${escapeHtml(monthYear(member.memberSince))}</span>
+            <span class="muted">${member.functions?.length ? `${escapeHtml(member.functions.join(", "))} · ` : ""}dabei seit ${escapeHtml(monthYear(member.memberSince))}</span>
           </span>
         </li>`
     )
@@ -455,7 +456,9 @@ const renderProfile = () => {
   $("[data-card-name]").textContent = session.displayName;
   $("[data-card-since]").textContent = session.memberSince ? monthYear(session.memberSince) : "–";
   $("[data-card-season]").textContent = currentSeason();
-  $("[data-card-role]").textContent = session.isAdmin ? "Admin" : "Mitglied";
+  const roleLabels = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
+  $("[data-card-role]").textContent =
+    (session.functions || []).map((fn) => roleLabels[fn]).filter(Boolean).join(", ") || (session.isAdmin ? "Admin" : "Mitglied");
   $("[data-profile-email]").textContent = session.email;
   els.profileForm.elements.displayName.value = session.displayName;
 };
@@ -625,9 +628,11 @@ const init = async () => {
     return;
   }
 
-  els.adminLink.hidden = !state.session.isAdmin;
+  els.adminLink.hidden = !(state.session.canManage ?? state.session.isAdmin);
   renderProfile();
   renderGreeting();
+  // members-org.js (Tickets, Fahrten, Check-in, Profil-Ergänzungen) wartet auf dieses Signal.
+  document.dispatchEvent(new CustomEvent("member:ready", { detail: state.session }));
   await Promise.all([loadTerms(), loadNews(), loadRoster()]);
 };
 

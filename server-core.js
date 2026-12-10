@@ -12,6 +12,9 @@ const {
 } = require("./utils/supabase-node");
 const { log } = require("./utils/log");
 const { joinRequestMail } = require("./mail-templates");
+const { sendMail, notifyAddresses } = require("./utils/mailer");
+const { berlinLocalToIso, isoToBerlinLocal } = require("./utils/time");
+const { createOrg } = require("./features/org");
 
 const platform = {
   // Liest eine öffentliche Datei ("/index.html") und wirft einen Fehler, wenn es sie nicht gibt.
@@ -40,6 +43,7 @@ const mimeTypes = {
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -63,7 +67,8 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  // Standort nur für den Check-in im Stadion, und nur auf der eigenen Seite.
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=()",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
   ...(IS_PRODUCTION ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}),
@@ -347,6 +352,14 @@ const AUDIT_RESOURCES = {
   events: "Termin",
   users: "Mitglied",
   requests: "Mitgliedsantrag",
+  games: "Spiel",
+  rounds: "Ticketvergabe",
+  trips: "Fahrt",
+  points: "Punkte",
+  fees: "Beitrag",
+  polls: "Abstimmung",
+  notify: "Nachricht",
+  jobs: "Automatik",
 };
 const AUDIT_ACTIONS = { POST: "angelegt", PUT: "geändert", DELETE: "gelöscht" };
 
@@ -359,6 +372,7 @@ const writeAuditLog = async ({ admin, user }, request, response, pathname) => {
   if (resource === "users") {
     if (body.role) details.role = body.role;
     if (body.password) details.passwordChanged = true;
+    if (Array.isArray(body.functions)) details.functions = body.functions;
   }
 
   const entry = {
@@ -416,6 +430,23 @@ const sendServerError = (response, error, context = "Datenbankfehler") => {
   });
 };
 
+// Termin aus dem Formular: Zeitpunkt kommt als "2026-12-20T19:30" (Berliner Zeit).
+// Tag, Monat und Uhrzeit als Text füllt die Datenbank selbst (Trigger in Migration 002).
+const eventValues = (body) => {
+  const startsAt = berlinLocalToIso(body.starts_at);
+  const title = String(body.title || "").trim().slice(0, 120);
+
+  if (!startsAt) throw httpError(400, "Bitte Datum und Uhrzeit angeben.");
+  if (!title) throw httpError(400, "Der Termin braucht einen Titel.");
+
+  return {
+    starts_at: startsAt,
+    title,
+    description: String(body.description || "").trim().slice(0, 2000),
+    location: String(body.location || "").trim().slice(0, 120),
+  };
+};
+
 const validateSectionBody = (body) => {
   if (!String(body.title || "").trim()) {
     throw httpError(400, "Der Block braucht einen Titel.");
@@ -470,35 +501,11 @@ const getSiteOrigin = (request) => {
   return `${proto}://${request.headers.host}`;
 };
 
-// Benachrichtigung per Resend (https://resend.com). Ohne RESEND_API_KEY und NOTIFY_EMAIL
-// passiert nichts; der Antrag ist trotzdem im Adminbereich sichtbar.
+// Benachrichtigung an den Fanclub (NOTIFY_EMAIL) per Resend, siehe utils/mailer.js.
+// Ohne RESEND_API_KEY und NOTIFY_EMAIL passiert nichts; der Antrag ist trotzdem im Adminbereich sichtbar.
 const sendNotification = async ({ subject, text, html, replyTo, skip = false }) => {
-  const apiKey = process.env.RESEND_API_KEY;
-  const to = process.env.NOTIFY_EMAIL;
-
-  if (skip || !apiKey || !to) return;
-
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      signal: AbortSignal.timeout(8000),
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: process.env.NOTIFY_FROM || "Bottwartal Borussen <onboarding@resend.dev>",
-        to: to.split(",").map((address) => address.trim()).filter(Boolean),
-        subject,
-        text,
-        ...(html ? { html } : {}),
-        ...(replyTo ? { reply_to: replyTo } : {}),
-      }),
-    });
-
-    if (!response.ok) {
-      log("error", "Benachrichtigung nicht versendet", { status: response.status, error: (await response.text()).slice(0, 300) });
-    }
-  } catch (error) {
-    log("error", "Benachrichtigung nicht versendet", { error: error.message });
-  }
+  if (skip) return;
+  await sendMail({ to: notifyAddresses(), subject, text, html, replyTo });
 };
 
 // Höchstens 5 Anträge je IP und Stunde.
@@ -847,15 +854,15 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
   if (pathname === "/api/admin/events" && request.method === "GET") {
     const { data, error } = await admin
       .from("member_events")
-      .select("id, event_date, day, month, event_time, title, description")
-      .order("event_date", { ascending: true });
+      .select("id, starts_at, event_date, event_time, title, description, location")
+      .order("starts_at", { ascending: true });
 
     if (error) {
       sendServerError(response, error);
       return true;
     }
 
-    sendJson(response, 200, data, { "Cache-Control": "no-store" });
+    sendJson(response, 200, data.map((event) => ({ ...event, starts_at_local: isoToBerlinLocal(event.starts_at) })), { "Cache-Control": "no-store" });
     return true;
   }
 
@@ -863,14 +870,7 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
     const body = await readJsonBody(request);
     const { data, error } = await admin
       .from("member_events")
-      .insert({
-        event_date: body.event_date,
-        day: body.day,
-        month: body.month,
-        event_time: body.event_time,
-        title: body.title,
-        description: body.description,
-      })
+      .insert(eventValues(body))
       .select()
       .single();
 
@@ -888,14 +888,7 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
     const id = getPathId(pathname, "/api/admin/events");
     const { data, error } = await admin
       .from("member_events")
-      .update({
-        event_date: body.event_date,
-        day: body.day,
-        month: body.month,
-        event_time: body.event_time,
-        title: body.title,
-        description: body.description,
-      })
+      .update(eventValues(body))
       .eq("id", id)
       .select()
       .single();
@@ -924,12 +917,15 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
   }
 
   if (pathname === "/api/admin/users" && request.method === "GET") {
-    const { data, error } = await admin.auth.admin.listUsers();
+    const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
 
     if (error) {
       sendServerError(response, error);
       return true;
     }
+
+    // Aufgaben (Vorstand, Ticketwart …) stehen in profiles; fehlt die Spalte noch, ohne sie.
+    const profiles = await org.loadProfiles(admin).catch(() => new Map());
 
     sendJson(
       response,
@@ -941,6 +937,7 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
         created_at: user.created_at,
         last_sign_in_at: user.last_sign_in_at,
         role: user.app_metadata?.role || "member",
+        functions: profiles.get(user.id)?.functions || [],
       })),
       { "Cache-Control": "no-store" }
     );
@@ -977,6 +974,12 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
 
     const link = await createAccountLink(admin, data.user.id, "invite");
     response.auditTargetId = data.user.id;
+
+    if (Array.isArray(body.functions) && body.functions.length) {
+      await org.setFunctions(admin, data.user.id, body.functions).catch((setError) =>
+        log("warn", "Aufgaben konnten nicht gespeichert werden", { error: setError.message })
+      );
+    }
     sendJson(response, 201, {
       ...link,
       id: data.user.id,
@@ -1041,11 +1044,14 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
       await syncDisplayName(admin, id, updates.user_metadata.display_name);
     }
 
+    const functions = Array.isArray(body.functions) ? await org.setFunctions(admin, id, body.functions) : undefined;
+
     sendJson(response, 200, {
       id: data.user.id,
       email: data.user.email,
       displayName: data.user.user_metadata?.display_name || "",
       role: data.user.app_metadata?.role || "member",
+      functions,
     });
     return true;
   }
@@ -1309,10 +1315,29 @@ const requireMember = async (request, response) => {
   return auth;
 };
 
+// Tickets, Fahrten, Check-in, Punkte, Beiträge, Abstimmungen, Push: features/org.js
+const org = createOrg({
+  sendJson,
+  readJsonBody,
+  httpError,
+  getSupabaseForRequest,
+  isAdminUser,
+  sendServerError,
+  createSupabaseAdminClient,
+  loadSeason,
+  writeAuditLog,
+  getSiteOrigin,
+  SECURITY_HEADERS,
+});
+
 const handleApi = async (request, response, pathname) => {
   const handledAdminApi = await handleAdminApi(request, response, pathname);
 
   if (handledAdminApi) {
+    return true;
+  }
+
+  if (await org.handle(request, response, pathname)) {
     return true;
   }
 
@@ -1487,6 +1512,7 @@ const handleApi = async (request, response, pathname) => {
 
   if (pathname === "/api/session" && request.method === "GET") {
     const { user } = await getSupabaseForRequest(request, response);
+    const staff = user ? await org.getStaffForUser(user) : null;
     sendJson(response, 200, {
       authenticated: Boolean(user),
       user: user
@@ -1495,6 +1521,10 @@ const handleApi = async (request, response, pathname) => {
             email: user.email,
             displayName: user.user_metadata?.display_name || user.email,
             isAdmin: isAdminUser(user),
+            // Aufgaben im Verein und die Bereiche der Verwaltung, die jemand sieht.
+            functions: staff.functions,
+            areas: staff.areas,
+            canManage: isAdminUser(user) || staff.areas.length > 0,
             memberSince: user.created_at,
           }
         : null,
@@ -1637,9 +1667,9 @@ const handleApi = async (request, response, pathname) => {
     // Vergangene Termine ausblenden.
     const { data, error } = await supabase
       .from("member_events")
-      .select("id, event_date, day, month, event_time, title, description")
+      .select("id, starts_at, event_date, day, month, event_time, title, description, location")
       .gte("event_date", getTodayInBerlin())
-      .order("event_date", { ascending: true });
+      .order("starts_at", { ascending: true });
 
     if (error) {
       log("error", "Termine konnten nicht geladen werden", { error: error.message });
@@ -1662,6 +1692,12 @@ const handleApi = async (request, response, pathname) => {
 
     const rsvps = rsvpError ? [] : rsvpData;
 
+    // Namen aktuell aus den Profilen; der in der Zusage gespeicherte Name ist nur Ersatz.
+    const { data: profileRows } = rsvps.length
+      ? await supabase.from("profiles").select("id, display_name").in("id", [...new Set(rsvps.map((rsvp) => rsvp.user_id))])
+      : { data: [] };
+    const names = new Map((profileRows || []).map((profile) => [profile.id, profile.display_name]));
+
     sendJson(
       response,
       200,
@@ -1671,13 +1707,15 @@ const handleApi = async (request, response, pathname) => {
         day: event.day,
         month: event.month,
         time: event.event_time,
+        startsAt: event.starts_at,
+        location: event.location || "",
         title: event.title,
         description: event.description,
         rsvpEnabled: !rsvpError,
         rsvps: rsvps
           .filter((rsvp) => rsvp.event_id === event.id)
           .map((rsvp) => ({
-            name: rsvp.display_name,
+            name: names.get(rsvp.user_id) || rsvp.display_name,
             status: rsvp.status,
             comment: rsvp.comment,
             isMe: rsvp.user_id === user.id,
@@ -1774,10 +1812,18 @@ const handleApi = async (request, response, pathname) => {
     const auth = await requireMember(request, response);
     if (!auth) return true;
 
-    const { data, error } = await auth.supabase
+    // Aufgaben (Vorstand, Ticketwart …) mit anzeigen; vor Migration 002 gibt es die Spalte noch nicht.
+    let { data, error } = await auth.supabase
       .from("profiles")
-      .select("id, display_name, created_at")
+      .select("id, display_name, created_at, functions")
       .order("display_name", { ascending: true });
+
+    if (error) {
+      ({ data, error } = await auth.supabase
+        .from("profiles")
+        .select("id, display_name, created_at")
+        .order("display_name", { ascending: true }));
+    }
 
     if (error) {
       log("error", "Mitgliederliste konnte nicht geladen werden", { error: error.message });
@@ -1790,6 +1836,7 @@ const handleApi = async (request, response, pathname) => {
       200,
       data.map((profile) => ({
         name: profile.display_name,
+        functions: (profile.functions || []).map((fn) => org.FUNCTION_LABELS[fn]).filter(Boolean),
         memberSince: profile.created_at,
         isMe: profile.id === auth.user.id,
       }))
@@ -1915,7 +1962,11 @@ const PUBLIC_FILES = new Set([
   "/nav.js",
   "/auth.js",
   "/members.js",
+  "/members-org.js",
   "/admin.js",
+  "/admin-org.js",
+  "/sw.js",
+  "/manifest.webmanifest",
 ]);
 const PUBLIC_DIRS = ["/assets/"];
 
@@ -1940,7 +1991,10 @@ const serveStatic = async (request, response, pathname) => {
   if (requestedPath === "/members.html" || requestedPath === "/admin.html") {
     const { user } = await getSupabaseForRequest(request, response);
 
-    if (user && (requestedPath === "/members.html" || isAdminUser(user))) {
+    const canEnter =
+      user && (requestedPath === "/members.html" || isAdminUser(user) || (await org.getStaffForUser(user)).areas.length > 0);
+
+    if (canEnter) {
       const file = await platform.readPublicFile(requestedPath);
       send(response, 200, file, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       return;
@@ -2035,6 +2089,18 @@ const checkConfig = () => {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     log("warn", "SUPABASE_SERVICE_ROLE_KEY fehlt. Der Adminbereich funktioniert nicht.");
   }
+
+  if (!process.env.SITE_URL) {
+    log("warn", "SITE_URL fehlt. Links in automatischen Mails (Cron) zeigen dann ins Leere.");
+  }
+
+  if (process.env.MAIL_MODE !== "live") {
+    log("info", "Mail-Testmodus: Alle Mails gehen nur an NOTIFY_EMAIL (MAIL_MODE=live schaltet echte Mails ein).");
+  }
 };
 
-module.exports = { configure, handleRequest, checkConfig, createAccountLink, randomPassword, PUBLIC_FILES, PUBLIC_DIRS };
+// Automatik (Erinnerungen, Vergabe, Listen per Mail). Läuft auf Cloudflare per Cron
+// (wrangler.toml), unter Node mit JOBS=1 alle 15 Minuten (server.js).
+const runScheduledJobs = () => org.runScheduledJobs((process.env.SITE_URL || "").replace(/\/$/, ""));
+
+module.exports = { configure, handleRequest, checkConfig, runScheduledJobs, createAccountLink, randomPassword, PUBLIC_FILES, PUBLIC_DIRS };

@@ -15,6 +15,16 @@ not_found_handling = "none"
 
 [vars]
 NODE_ENV = "production"
+# Adresse der Seite für Links in automatischen Mails (Cron kennt keine Anfrage-Adresse).
+# Nach dem Umzug auf die eigene Domain hier eintragen, z. B. "https://www.bottwartal-borussen.de".
+SITE_URL = ""
+# "test": alle Mails gehen nur an NOTIFY_EMAIL (Betreff zeigt den eigentlichen Empfänger).
+# Erst auf "live" stellen, wenn Mitglieder echte Mails bekommen sollen.
+MAIL_MODE = "test"
+
+# Automatik alle 15 Minuten: Erinnerungen, Vergabe nach Antragsschluss, Listen per Mail.
+[triggers]
+crons = ["*/15 * * * *"]
 
 # Speicher für die Login-Sperre (angelegt mit: npx wrangler kv namespace create LOGIN_LIMITS)
 [[kv_namespaces]]
@@ -28,3 +38,8 @@ enabled = true
 #   npx wrangler secret put NEXT_PUBLIC_SUPABASE_URL
 #   npx wrangler secret put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 #   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   npx wrangler secret put RESEND_API_KEY
+#   npx wrangler secret put NOTIFY_EMAIL
+#   npx wrangler secret put VAPID_PUBLIC_KEY      (npm run push:keys)
+#   npx wrangler secret put VAPID_PRIVATE_KEY
+#   npx wrangler secret put VAPID_SUBJECT         (z. B. mailto:vorstand@deine-domain.de)

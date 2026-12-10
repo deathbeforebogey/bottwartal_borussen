@@ -12,3 +12,4 @@ coverage/
 .wrangler/
 .dev.vars
 mail-preview.html
+supabase/.temp/

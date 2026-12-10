@@ -87,6 +87,14 @@ const fillForm = (form, values) => {
     const field = form.elements[key];
     if (!field) return;
 
+    // Gruppe gleichnamiger Kästchen (z. B. Aufgaben): alle aus der Liste ankreuzen.
+    if (field instanceof RadioNodeList && Array.isArray(value)) {
+      [...field].forEach((box) => {
+        box.checked = value.includes(box.value);
+      });
+      return;
+    }
+
     if (field.type === "checkbox") {
       field.checked = Boolean(value);
     } else {
@@ -197,7 +205,7 @@ const loadEvents = async () => {
         <article class="admin-row">
           <div>
             <strong>${escapeHtml(event.title)}</strong>
-            <span>${escapeHtml(event.event_date)} · ${escapeHtml(event.event_time)}</span>
+            <span>${escapeHtml(formatDateTime(event.starts_at))}${event.location ? ` · ${escapeHtml(event.location)}` : ""}</span>
           </div>
           <button type="button" data-edit-event="${escapeHtml(event.id)}">Bearbeiten</button>
           <button type="button" data-delete-event="${escapeHtml(event.id)}">Löschen</button>
@@ -209,7 +217,7 @@ const loadEvents = async () => {
   eventsList.querySelectorAll("[data-edit-event]").forEach((button) => {
     button.addEventListener("click", () => {
       const event = events.find((item) => item.id === button.dataset.editEvent);
-      fillForm(eventForm, event);
+      fillForm(eventForm, { ...event, starts_at: event.starts_at_local });
     });
   });
 
@@ -298,7 +306,7 @@ const loadRequests = async () => {
     button.addEventListener("click", () => {
       button.disabled = true;
       runAction(async () => {
-        const link = await api(`/api/admin/requests/${button.dataset.approveRequest}/approve`, { method: "POST" });
+        const link = await api(`/api/admin/requests/${button.dataset.approveRequest}/approve`, { method: "POST", body: "{}" });
         await Promise.all([loadRequests(), loadUsers()]);
         showInviteLink(link);
       }, "Freigeschaltet. Jetzt den Link weitergeben.").finally(() => {
@@ -319,6 +327,8 @@ const loadRequests = async () => {
   });
 };
 
+const FUNCTION_NAMES = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
+
 const loadUsers = async () => {
   const users = await api("/api/admin/users");
   usersList.innerHTML = users
@@ -327,7 +337,9 @@ const loadUsers = async () => {
         <article class="admin-row">
           <div>
             <strong>${escapeHtml(user.email)}</strong>
-            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${user.role === "admin" ? "Admin" : "Mitglied"} · ${user.last_sign_in_at ? `zuletzt da ${escapeHtml(formatDateTime(user.last_sign_in_at))}` : "noch nicht aktiviert"}</span>
+            <span>${escapeHtml(user.displayName || "kein Anzeigename")} · ${user.role === "admin" ? "Admin" : "Mitglied"}${
+              user.functions?.length ? ` · ${escapeHtml(user.functions.map((fn) => FUNCTION_NAMES[fn] || fn).join(", "))}` : ""
+            } · ${user.last_sign_in_at ? `zuletzt da ${escapeHtml(formatDateTime(user.last_sign_in_at))}` : "noch nicht aktiviert"}</span>
           </div>
           <button type="button" data-edit-user="${escapeHtml(user.id)}">Bearbeiten</button>
           <button type="button" data-link-user="${escapeHtml(user.id)}" title="${user.last_sign_in_at ? "Link zum Zurücksetzen des Passworts" : "Einladungslink erneut erzeugen"}">Link</button>
@@ -345,6 +357,7 @@ const loadUsers = async () => {
         email: user.email,
         displayName: user.displayName || "",
         role: user.role,
+        functions: user.functions || [],
       });
       userSubmit.textContent = "Speichern";
     });
@@ -354,7 +367,7 @@ const loadUsers = async () => {
     button.addEventListener("click", () => {
       button.disabled = true;
       runAction(async () => {
-        showInviteLink(await api(`/api/admin/users/${button.dataset.linkUser}/link`, { method: "POST" }));
+        showInviteLink(await api(`/api/admin/users/${button.dataset.linkUser}/link`, { method: "POST", body: "{}" }));
       }, "Link erstellt.").finally(() => {
         button.disabled = false;
       });
@@ -448,6 +461,7 @@ userForm.addEventListener("submit", (event) => {
     const id = formData.get("id");
     const payload = Object.fromEntries(formData.entries());
     delete payload.id;
+    payload.functions = formData.getAll("functions");
     const result = await api(id ? `/api/admin/users/${id}` : "/api/admin/users", {
       method: id ? "PUT" : "POST",
       body: JSON.stringify(payload),
@@ -471,7 +485,7 @@ document.querySelector("[data-section-reset]").addEventListener("click", () => {
   sectionForm.elements.visible.checked = true;
 });
 document.querySelector("[data-admin-logout]").addEventListener("click", async () => {
-  await api("/api/logout", { method: "POST" });
+  await api("/api/logout", { method: "POST", body: "{}" });
   window.location.href = "/";
 });
 
@@ -507,7 +521,37 @@ const loadAudit = async () => {
     .join("");
 };
 
+// Wer was sehen darf: Admins alles, Vorstand/Ticketwart/… nur ihre Bereiche (siehe features/org.js).
+let adminSession = null;
+
+const applyAreas = (session) => {
+  const allowed = new Set([...(session.areas || []), ...(session.isAdmin ? ["admin"] : [])]);
+  document.querySelectorAll(".admin-tabs a[data-area]").forEach((link) => {
+    link.hidden = !allowed.has(link.dataset.area);
+  });
+  adminSections.forEach((section) => {
+    section.dataset.allowed = allowed.has(section.dataset.area) ? "1" : "";
+  });
+};
+
 const initAdmin = async () => {
+  try {
+    const session = await api("/api/session");
+    adminSession = session.user;
+  } catch (error) {
+    setStatus(`Fehler: ${error.message}`);
+    return;
+  }
+
+  applyAreas(adminSession);
+  showAdminSection();
+  document.dispatchEvent(new CustomEvent("admin:ready", { detail: adminSession }));
+
+  if (!adminSession?.isAdmin) {
+    setStatus("Verwaltung bereit.", { quiet: true });
+    return;
+  }
+
   const results = await Promise.allSettled([
     loadSections(),
     loadContent(),
@@ -555,7 +599,15 @@ const adminSections = [...document.querySelectorAll(".admin-section")];
 
 const showAdminSection = () => {
   const requested = window.location.hash.slice(1);
-  const active = adminSections.find((section) => section.id === requested) || adminSections[0];
+  const allowed = adminSections.filter((section) => section.dataset.allowed === "1");
+  const active = allowed.find((section) => section.id === requested) || allowed[0];
+
+  if (!active) {
+    adminSections.forEach((section) => {
+      section.hidden = true;
+    });
+    return;
+  }
 
   adminSections.forEach((section) => {
     section.hidden = section !== active;
@@ -573,6 +625,16 @@ window.addEventListener("hashchange", () => {
   showAdminSection();
   window.scrollTo({ top: 0, behavior: "instant" });
 });
-showAdminSection();
+
+document.querySelector("[data-run-jobs]").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  runAction(async () => {
+    const result = await api("/api/staff/jobs/run", { method: "POST", body: "{}" });
+    window.alert(result.summary.length ? result.summary.join("\n") : "Nichts zu tun.");
+  }, "Automatik ausgeführt.").finally(() => {
+    button.disabled = false;
+  });
+});
 
 initAdmin();

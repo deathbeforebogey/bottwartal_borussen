@@ -152,4 +152,63 @@ const joinRequestMail = ({ name, email, message, siteUrl, receivedAt = new Date(
   };
 };
 
-module.exports = { joinRequestMail, escapeHtml };
+// --- Mails rund um Tickets und Fahrten ---------------------------------------------
+//
+// Alle folgenden Mails nutzen dasselbe Gerüst: kleine Überschrift, großer Titel, ein Satz,
+// optional Details, eine Tabelle und ein Knopf. Die Texte selbst stehen in features/org.js.
+
+const notice = ({ siteUrl, eyebrow, title, intro, details = [], tableHtml = "", tableText = "", buttonUrl, buttonLabel, footnote = "" }) => {
+  const text = [
+    title,
+    "",
+    intro,
+    details.length ? "" : null,
+    ...details.map(([label, value]) => `${label}: ${value}`),
+    tableText ? `\n${tableText}` : null,
+    buttonUrl ? `\n${buttonLabel}: ${buttonUrl}` : null,
+    footnote ? `\n${footnote}` : null,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
+
+  const body = `
+    <p style="margin:0 0 8px; font-size:13px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:${COLORS.muted};">${escapeHtml(eyebrow)}</p>
+    <h1 class="title" style="margin:0; font-family:${FONT_DISPLAY}; font-weight:400; font-size:40px; line-height:1.05; text-transform:uppercase; color:${COLORS.black};">${escapeHtml(title)}</h1>
+    <p style="margin:16px 0 24px; font-size:16px; line-height:1.55; color:${COLORS.muted}; white-space:pre-line;">${escapeHtml(intro)}</p>
+    ${
+      details.length
+        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:${FONT_UI};">
+            ${details.map(([label, value]) => detailRow(label, escapeHtml(value))).join("")}
+          </table>`
+        : ""
+    }
+    ${tableHtml}
+    ${buttonUrl ? button(buttonUrl, buttonLabel) : ""}
+    ${footnote ? `<p style="margin:24px 0 0; font-size:13px; line-height:1.5; color:${COLORS.muted};">${escapeHtml(footnote)}</p>` : ""}`;
+
+  return { subject: title, text, html: layout({ siteUrl, preheader: intro.split("\n")[0], title, body }) };
+};
+
+// Tabelle für Listen (Vergabe, Fahrt). columns: [{ label, key }], rows: Objekte.
+const listTable = (columns, rows) => {
+  if (!rows.length) {
+    return {
+      html: `<p style="margin:20px 0 0; font-size:15px; color:${COLORS.muted};">Niemand auf der Liste.</p>`,
+      text: "Niemand auf der Liste.",
+    };
+  }
+
+  const cell = (value, head) =>
+    `<td style="padding:8px 10px 8px 0; border-top:1px solid ${COLORS.line}; font-size:${head ? 12 : 14}px; ${head ? `color:${COLORS.muted}; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;` : `color:${COLORS.text};`} vertical-align:top;">${escapeHtml(value ?? "")}</td>`;
+
+  const html = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px; font-family:${FONT_UI}; border-collapse:collapse;">
+      <tr>${columns.map((column) => cell(column.label, true)).join("")}</tr>
+      ${rows.map((row) => `<tr>${columns.map((column) => cell(row[column.key])).join("")}</tr>`).join("")}
+    </table>`;
+
+  const text = rows.map((row) => columns.map((column) => `${column.label}: ${row[column.key] ?? ""}`).join(" · ")).join("\n");
+  return { html, text };
+};
+
+module.exports = { joinRequestMail, notice, listTable, escapeHtml };
