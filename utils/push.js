@@ -35,22 +35,28 @@ const getSigningKey = async () => {
   return signingKey;
 };
 
+// Ein Token gilt 12 Stunden je Push-Dienst. Wiederverwenden spart Rechenzeit (Cloudflare Free:
+// 10 ms CPU pro Aufruf), denn fast alle Abos liegen bei denselben zwei, drei Diensten.
+const tokenCache = new Map();
+
 const vapidHeader = async (endpoint) => {
+  const aud = new URL(endpoint).origin;
+  const cached = tokenCache.get(aud);
+  if (cached && cached.validUntil > Date.now()) return cached.header;
+
+  const exp = Math.floor(Date.now() / 1000) + 12 * 60 * 60;
   const header = b64url(JSON.stringify({ typ: "JWT", alg: "ES256" }));
-  const claims = b64url(
-    JSON.stringify({
-      aud: new URL(endpoint).origin,
-      exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60,
-      sub: process.env.VAPID_SUBJECT || "mailto:fanclub@example.org",
-    })
-  );
+  const claims = b64url(JSON.stringify({ aud, exp, sub: process.env.VAPID_SUBJECT || "mailto:fanclub@example.org" }));
   const unsigned = `${header}.${claims}`;
   const signature = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     await getSigningKey(),
     new TextEncoder().encode(unsigned)
   );
-  return `vapid t=${unsigned}.${b64url(new Uint8Array(signature))}, k=${publicKey()}`;
+  const value = `vapid t=${unsigned}.${b64url(new Uint8Array(signature))}, k=${publicKey()}`;
+  // Eine Stunde vor Ablauf neu signieren, damit kein Push mit fast abgelaufenem Token rausgeht.
+  tokenCache.set(aud, { header: value, validUntil: (exp - 60 * 60) * 1000 });
+  return value;
 };
 
 // Nur Push-Dienste der großen Browser annehmen: Der Server soll keine beliebigen URLs aufrufen.

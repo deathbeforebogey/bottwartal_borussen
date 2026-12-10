@@ -22,7 +22,7 @@ const ROOT = path.join(__dirname, "..");
 const EXTERNAL_BASE_URL = (process.env.CHECK_BASE_URL || "").replace(/\/$/, "");
 const PORT = 3900 + Math.floor(Math.random() * 90);
 const BASE_URL = EXTERNAL_BASE_URL || `http://127.0.0.1:${PORT}`;
-const TABLES = ["member_events", "site_content", "articles", "site_sections", "event_rsvps", "admin_audit_log", "profiles", "membership_requests", "account_links"];
+const TABLES = ["member_events", "site_content", "articles", "site_sections", "event_rsvps", "admin_audit_log", "profiles", "membership_requests", "account_links", "push_subscriptions", "presales", "rate_limits", "push_queue"];
 
 let failures = 0;
 const ok = (message) => console.log(`  ✔ ${message}`);

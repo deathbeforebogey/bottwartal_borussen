@@ -1,23 +1,13 @@
 // Cloudflare-Workers-Einstieg. Übersetzt zwischen der Fetch-API von Workers und der
 // Node-artigen request/response-Schnittstelle, die server-core.js erwartet.
 // Öffentliche Dateien kommen aus dem Assets-Ordner (dist/, gebaut von scripts/build-cloudflare.js),
-// die Login-Sperre liegt in Workers KV (Binding LOGIN_LIMITS), damit sie über alle Instanzen gilt.
+// die Login-Sperre liegt in Supabase (Tabelle rate_limits), damit sie über alle Instanzen gilt.
 import core from "./server-core.js";
 
-const { configure, handleRequest, checkConfig, runScheduledJobs, runMinuteJobs } = core;
+const { configure, handleRequest, checkConfig, runScheduledJobs, runMinuteJobs, SCHEDULED_STEPS, createDatabaseLimiterStore } = core;
 
 let env;
 let configured = false;
-
-const kvStore = (namespace) => ({
-  get: (key) => namespace.get(key, "json"),
-  // KV verlangt mindestens 60 Sekunden Lebensdauer.
-  set: (key, value, expiresAt) =>
-    namespace.put(key, JSON.stringify(value), {
-      expirationTtl: Math.max(60, Math.ceil((expiresAt - Date.now()) / 1000)),
-    }),
-  delete: (key) => namespace.delete(key),
-});
 
 const setup = (workerEnv) => {
   env = workerEnv;
@@ -40,7 +30,7 @@ const setup = (workerEnv) => {
 
       return new Uint8Array(await response.arrayBuffer());
     },
-    limiterStore: workerEnv.LOGIN_LIMITS ? kvStore(workerEnv.LOGIN_LIMITS) : null,
+    limiterStore: createDatabaseLimiterStore(),
   });
 
   checkConfig();
@@ -123,12 +113,17 @@ export default {
     return nodeResponse.toResponse();
   },
 
-  // Cron-Trigger jede Minute (wrangler.toml). Alle 15 Minuten die volle Automatik (Erinnerungen,
-  // Ticketvergabe, Listen, Spielplan und Vorverkaufstermine abgleichen), dazwischen nur die
-  // Vorverkauf-Erinnerungen, die auf die Minute genau kommen müssen.
+  // Zwei Cron-Trigger (wrangler.toml), jeder Aufruf mit eigenem Budget von 50 Anfragen nach außen:
+  // - "* * * * *": Vorverkauf-Erinnerungen und eine Portion Pushs aus der Warteschlange.
+  // - die Schritte der Automatik, je Viertelstunde einer pro Minute (Minute 0 Spielplan,
+  //   1 Vorverkaufstermine, 2 Ticket-Erinnerungen, 3 Ticketvergabe … 8 Aufräumen).
   async scheduled(event, workerEnv, context) {
     setup(workerEnv);
-    const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
-    context.waitUntil(minute % 15 === 0 ? runScheduledJobs() : runMinuteJobs());
+    if (event.cron === "* * * * *") {
+      context.waitUntil(runMinuteJobs());
+      return;
+    }
+    const step = new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15;
+    if (step < SCHEDULED_STEPS) context.waitUntil(runScheduledJobs(step));
   },
 };

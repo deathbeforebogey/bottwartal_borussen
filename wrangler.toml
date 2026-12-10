@@ -22,16 +22,12 @@ SITE_URL = ""
 # Erst auf "live" stellen, wenn Mitglieder echte Mails bekommen sollen.
 MAIL_MODE = "test"
 
-# Automatik jede Minute: zur vollen Viertelstunde Erinnerungen, Vergabe nach Antragsschluss,
-# Listen per Mail und Abgleich der BVB-Vorverkaufstermine; dazwischen nur die Push-Erinnerungen
-# 15 und 2 Minuten vor Vorverkaufsstart (siehe worker.js).
+# Automatik, auf viele kleine Aufrufe verteilt (Gratis-Plan: 50 Anfragen nach außen pro Aufruf):
+# - jede Minute: Push-Erinnerungen 15 und 2 Minuten vor Vorverkaufsstart, Pushs verschicken
+# - Minute 0–8 jeder Viertelstunde: je ein Schritt (Spielplan, Vorverkaufstermine, Erinnerungen,
+#   Ticketvergabe, Fahrtlisten …), siehe worker.js. Wer die Zeilen ändert, muss worker.js anpassen.
 [triggers]
-crons = ["* * * * *"]
-
-# Speicher für die Login-Sperre (angelegt mit: npx wrangler kv namespace create LOGIN_LIMITS)
-[[kv_namespaces]]
-binding = "LOGIN_LIMITS"
-id = "a296f655ec68420499d40bc634a3b0de"
+crons = ["* * * * *", "0-8,15-23,30-38,45-53 * * * *"]
 
 [observability]
 enabled = true

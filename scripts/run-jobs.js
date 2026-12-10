@@ -4,9 +4,11 @@ const { loadEnvFile } = require("../utils/env");
 
 loadEnvFile();
 
-const { runScheduledJobs } = require("../server-core");
+const { runScheduledJobs, runMinuteJobs } = require("../server-core");
 
+// Danach einmal die Minuten-Automatik, damit eingereihte Pushs auch rausgehen.
 runScheduledJobs()
+  .then(async (summary) => [...summary, ...(await runMinuteJobs())])
   .then((summary) => {
     console.log(summary.length ? summary.join("\n") : "Nichts zu tun.");
   })

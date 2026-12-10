@@ -2109,9 +2109,63 @@ const checkConfig = () => {
 };
 
 // Automatik (Erinnerungen, Vergabe, Listen per Mail). Läuft auf Cloudflare per Cron
-// (wrangler.toml), unter Node mit JOBS=1 alle 15 Minuten (server.js).
-const runScheduledJobs = () => org.runScheduledJobs((process.env.SITE_URL || "").replace(/\/$/, ""));
-// Jede Minute: Vorverkauf-Erinnerungen (15 und 2 Minuten vor Start).
+// (wrangler.toml), dort ein Schritt pro Aufruf (only = 0 … SCHEDULED_STEPS - 1);
+// unter Node mit JOBS=1 alle 15 Minuten komplett (server.js).
+const runScheduledJobs = (only = null) => org.runScheduledJobs((process.env.SITE_URL || "").replace(/\/$/, ""), { only });
+const SCHEDULED_STEPS = org.SCHEDULED_STEPS;
+// Jede Minute: Vorverkauf-Erinnerungen (15 und 2 Minuten vor Start) und Pushs verschicken.
 const runMinuteJobs = () => org.runMinuteJobs();
 
-module.exports = { configure, handleRequest, checkConfig, runScheduledJobs, runMinuteJobs, createAccountLink, randomPassword, PUBLIC_FILES, PUBLIC_DIRS };
+// Login-Sperre in Supabase (Tabelle rate_limits) für Cloudflare: Dort gibt es mehrere Instanzen
+// ohne gemeinsamen Speicher, und KV erlaubt im Gratis-Plan nur 1.000 Schreibvorgänge am Tag.
+// Kann Supabase nicht antworten, zählt die Instanz im Speicher weiter, statt Logins zu blockieren.
+const createDatabaseLimiterStore = () => {
+  const fallback = createMemoryStore();
+  const attempt = async (action, backup) => {
+    const admin = createSupabaseAdminClient();
+    if (!admin) return backup();
+    try {
+      return await action(admin);
+    } catch (error) {
+      log("warn", "Login-Sperre: Datenbank nicht erreichbar", { error: error.message });
+      return backup();
+    }
+  };
+  const fail = (error) => {
+    if (error) throw error;
+  };
+  // Schlüssel enthalten IP und E-Mail; in der Datenbank steht nur ihr Hash.
+  const hashed = (key) => crypto.createHash("sha256").update(key).digest("hex");
+
+  return {
+    get: (key) =>
+      attempt(async (admin) => {
+        const { data, error } = await admin.from("rate_limits").select("count, expires_at").eq("key", hashed(key)).maybeSingle();
+        fail(error);
+        return data ? { count: data.count, expiresAt: new Date(data.expires_at).getTime() } : null;
+      }, () => fallback.get(key)),
+    set: (key, value) =>
+      attempt(async (admin) => {
+        const row = { key: hashed(key), count: value.count, expires_at: new Date(value.expiresAt).toISOString() };
+        fail((await admin.from("rate_limits").upsert(row, { onConflict: "key" })).error);
+      }, () => fallback.set(key, value)),
+    delete: (key) =>
+      attempt(async (admin) => {
+        fail((await admin.from("rate_limits").delete().eq("key", hashed(key))).error);
+      }, () => fallback.delete(key)),
+  };
+};
+
+module.exports = {
+  configure,
+  handleRequest,
+  checkConfig,
+  runScheduledJobs,
+  runMinuteJobs,
+  SCHEDULED_STEPS,
+  createDatabaseLimiterStore,
+  createAccountLink,
+  randomPassword,
+  PUBLIC_FILES,
+  PUBLIC_DIRS,
+};

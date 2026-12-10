@@ -38,6 +38,11 @@ const FINAL_LIST_BEFORE_MS = 24 * 60 * 60 * 1000;
 const TRIP_AUTO_FINISH_MS = 3 * 24 * 60 * 60 * 1000;
 const GAME_SYNC_EVERY_MS = 6 * 60 * 60 * 1000;
 const PRESALE_SYNC_EVERY_MS = 60 * 60 * 1000;
+// Pushs pro Cron-Lauf. Cloudflare Free erlaubt 50 Anfragen nach außen pro Aufruf; der Rest des
+// Laufs (Vorverkauf prüfen, Warteschlange lesen und leeren) braucht im ungünstigsten Fall etwa 15.
+const PUSH_PER_RUN = 30;
+// Anzahl der Schritte in runScheduledJobs() (Spielplan … Aufräumen), siehe worker.js.
+const SCHEDULED_STEPS = 9;
 // Erinnerungen vor Vorverkaufsstart. window: bis wie viele Minuten vorher sie noch rausgeht,
 // falls ein Cron-Lauf ausfällt (danach übernimmt die nächste Stufe).
 const PRESALE_ALERTS = [
@@ -175,14 +180,39 @@ const createOrg = (ctx) => {
   };
 
   // Automatische Buchung; doppelte (gleiches Mitglied, Quelle, Bezug) werden übersprungen.
-  const awardPoints = async (admin, entries) => {
-    for (const entry of entries) {
-      if (!entry.points) continue;
-      const { error } = await admin.from("points_ledger").insert(entry);
-      if (error && error.code !== "23505") {
-        log("error", "Punkte konnten nicht gebucht werden", { error: error.message, source: entry.source });
-      }
+  // Gebündelt in zwei Abfragen statt einer je Mitglied (Cloudflare Free: 50 Anfragen pro Lauf).
+  const insertPoints = async (admin, entry) => {
+    const { error } = await admin.from("points_ledger").insert(entry);
+    if (error && error.code !== "23505") {
+      log("error", "Punkte konnten nicht gebucht werden", { error: error.message, source: entry.source });
     }
+  };
+
+  const awardPoints = async (admin, entries) => {
+    const list = entries.filter((entry) => entry.points);
+    if (!list.length) return;
+
+    // Alle Einträge eines Aufrufs haben dieselbe Quelle und denselben Bezug.
+    const { source, source_ref: ref } = list[0];
+    const sameGroup = list.every((entry) => entry.source === source && entry.source_ref === ref);
+    if (!sameGroup) {
+      for (const entry of list) await insertPoints(admin, entry);
+      return;
+    }
+
+    const { data: booked } = await admin.from("points_ledger").select("user_id").eq("source", source).eq("source_ref", ref);
+    const done = new Set((booked || []).map((row) => row.user_id));
+    const fresh = list.filter((entry) => !done.has(entry.user_id));
+    if (!fresh.length) return;
+
+    const { error } = await admin.from("points_ledger").insert(fresh);
+    if (!error) return;
+    if (error.code !== "23505") {
+      log("error", "Punkte konnten nicht gebucht werden", { error: error.message, source });
+      return;
+    }
+    // Ein paralleler Lauf war schneller: einzeln nachbuchen, Doppelte überspringen.
+    for (const entry of fresh) await insertPoints(admin, entry);
   };
 
   // --- Benachrichtigen ----------------------------------------------------------------------
@@ -200,18 +230,58 @@ const createOrg = (ctx) => {
 
     if (!push.isConfigured()) return 0;
 
+    // Nicht sofort senden, sondern in die Warteschlange: Cloudflare Free erlaubt nur 50 Anfragen
+    // pro Aufruf, und jeder Push ist eine. drainPushQueue() schickt sie jede Minute in Portionen.
     let query = admin.from("push_subscriptions").select("endpoint");
     if (userIds) query = query.in("user_id", userIds);
-    const { data: subscriptions = [] } = await query;
-    let sent = 0;
+    const { data: subscriptions } = await query;
+    if (!subscriptions?.length) return 0;
 
+    const ttl = options.ttl ?? 86400;
+    const expiresAt = new Date(Date.now() + Math.max(0, ttl) * 1000).toISOString();
+    const { error: queueError } = await admin
+      .from("push_queue")
+      .insert(subscriptions.map(({ endpoint }) => ({ endpoint, urgency: options.urgency || "normal", expires_at: expiresAt })));
+    if (queueError) {
+      log("warn", "Push nicht eingereiht", { error: queueError.message });
+      return 0;
+    }
+    return subscriptions.length;
+  };
+
+  // Schickt höchstens `limit` Pushs aus der Warteschlange, dringende zuerst. Den Rest holt der
+  // nächste Lauf eine Minute später.
+  const drainPushQueue = async (admin, limit = PUSH_PER_RUN) => {
+    if (!push.isConfigured()) return 0;
+
+    const nowIso = new Date().toISOString();
+    await admin.from("push_queue").delete().lte("expires_at", nowIso);
+    const rows = must(
+      await admin
+        .from("push_queue")
+        .select("id, endpoint, urgency, expires_at")
+        .gt("expires_at", nowIso)
+        .order("urgency", { ascending: true }) // "high" < "low" < "normal" < "very-low"
+        .order("id", { ascending: true })
+        .limit(limit),
+      "Push-Warteschlange"
+    );
+    if (!rows.length) return 0;
+
+    // Erst austragen, dann senden: Läuft parallel ein zweiter Cron, schickt er sie nicht doppelt.
+    must(await admin.from("push_queue").delete().in("id", rows.map((row) => row.id)), "Push-Warteschlange");
+
+    const gone = [];
+    let sent = 0;
     await Promise.all(
-      (subscriptions || []).map(async ({ endpoint }) => {
-        const result = await push.sendPush(endpoint, options);
+      rows.map(async (row) => {
+        const ttl = Math.max(0, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+        const result = await push.sendPush(row.endpoint, { ttl, urgency: row.urgency });
         if (result === "ok") sent += 1;
-        if (result === "gone") await admin.from("push_subscriptions").delete().eq("endpoint", endpoint);
+        if (result === "gone") gone.push(row.endpoint);
       })
     );
+    if (gone.length) await admin.from("push_subscriptions").delete().in("endpoint", gone);
     return sent;
   };
 
@@ -341,8 +411,9 @@ const createOrg = (ctx) => {
     let position = 0;
     const allocated = [];
     const waitlist = [];
+    const updatedAt = new Date().toISOString();
 
-    for (const request of ranked) {
+    const rows = ranked.map((request) => {
       const fits = used + request.quantity <= claimed.quota;
       if (fits) {
         used += request.quantity;
@@ -351,22 +422,16 @@ const createOrg = (ctx) => {
         position += 1;
         waitlist.push(request.user_id);
       }
+      return {
+        ...request,
+        status: fits ? "allocated" : "waitlist",
+        waitlist_position: fits ? null : position,
+        updated_at: updatedAt,
+      };
+    });
 
-      must(
-        await admin
-          .from("ticket_requests")
-          .update({
-            status: fits ? "allocated" : "waitlist",
-            waitlist_position: fits ? null : position,
-            priority_points: request.priority_points,
-            lottery_key: request.lottery_key,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("round_id", roundId)
-          .eq("user_id", request.user_id),
-        "Vergabe"
-      );
-    }
+    // Alle Anträge in einer Abfrage schreiben statt einer je Mitglied.
+    if (rows.length) must(await admin.from("ticket_requests").upsert(rows, { onConflict: "round_id,user_id" }), "Vergabe");
 
     if (rules.ticket_allocated) {
       await awardPoints(
@@ -606,8 +671,10 @@ const createOrg = (ctx) => {
       "Spiele"
     );
     const byId = new Map(existing.map((game) => [game.openliga_id, game]));
-    let added = 0;
-    let changed = 0;
+    // Gesammelt und am Ende in je einer Abfrage geschrieben (beim ersten Abgleich sind es
+    // 30 und mehr Spiele, einzeln wären das zu viele Anfragen für einen Cloudflare-Lauf).
+    const inserts = [];
+    const updates = [];
 
     for (const match of matches) {
       const values = {
@@ -622,20 +689,19 @@ const createOrg = (ctx) => {
 
       if (!game) {
         const stadium = match.bvbHome ? findStadium("dortmund") : findStadium(match.home);
-        must(
-          await admin.from("games").insert({ ...values, openliga_id: match.id, lat: stadium?.lat ?? null, lng: stadium?.lng ?? null, venue: values.venue || stadium?.name || "" }),
-          "Spiel anlegen"
-        );
-        added += 1;
+        inserts.push({ ...values, openliga_id: match.id, lat: stadium?.lat ?? null, lng: stadium?.lng ?? null, venue: values.venue || stadium?.name || "" });
       } else if (new Date(game.kickoff).getTime() !== new Date(values.kickoff).getTime() || game.home !== values.home || game.away !== values.away) {
-        must(await admin.from("games").update({ ...values, venue: game.venue || values.venue, updated_at: new Date().toISOString() }).eq("id", game.id), "Spiel ändern");
-        changed += 1;
+        updates.push({ id: game.id, ...values, venue: game.venue || values.venue, updated_at: new Date().toISOString() });
       }
     }
 
+    if (inserts.length) must(await admin.from("games").insert(inserts), "Spiele anlegen");
+    // Upsert auf die ID ändert nur die mitgeschickten Spalten (Spezialspiel, Koordinaten bleiben).
+    if (updates.length) must(await admin.from("games").upsert(updates, { onConflict: "id" }), "Spiele ändern");
+
     await setSetting(admin, "games_sync", { at: Date.now() });
-    log("info", "Spiele übernommen", { added, changed });
-    return { added, changed };
+    log("info", "Spiele übernommen", { added: inserts.length, changed: updates.length });
+    return { added: inserts.length, changed: updates.length };
   };
 
   // --- BVB-Vorverkauf ------------------------------------------------------------------------
@@ -774,22 +840,33 @@ const createOrg = (ctx) => {
     return sent;
   };
 
-  // Für den Cron jede Minute: nur das, was auf die Minute genau sein muss.
+  // Für den Cron jede Minute: Vorverkauf-Erinnerungen (auf die Minute genau) und danach eine
+  // Portion aus der Push-Warteschlange, damit die Erinnerungen gleich mit rausgehen.
   const runMinuteJobs = async () => {
     const admin = createSupabaseAdminClient();
     if (!admin) return [];
+    const summary = [];
     try {
-      const sent = await runPresaleAlerts(admin);
-      return sent ? [`Vorverkauf-Erinnerungen: ${sent}`] : [];
+      const queued = await runPresaleAlerts(admin);
+      if (queued) summary.push(`Vorverkauf-Erinnerungen: ${queued}`);
     } catch (error) {
       log("error", "Vorverkauf-Erinnerungen fehlgeschlagen", { error: error.message, context: error.context });
-      return [];
     }
+    try {
+      const sent = await drainPushQueue(admin);
+      if (sent) summary.push(`Pushs: ${sent}`);
+    } catch (error) {
+      log("error", "Push-Warteschlange fehlgeschlagen", { error: error.message, context: error.context });
+    }
+    return summary;
   };
 
   // --- Automatik (Cron) --------------------------------------------------------------------
 
-  const runScheduledJobs = async (siteUrl, { forceSync = false } = {}) => {
+  // Die Schritte unten der Reihe nach. Auf Cloudflare läuft jeder Schritt in einem eigenen
+  // Cron-Aufruf (only = Nummer des Schritts), weil ein Aufruf im Gratis-Plan nur 50 Anfragen nach
+  // außen machen darf. Ohne only (Node-Server, npm run jobs, Knopf im Adminbereich) laufen alle.
+  const runScheduledJobs = async (siteUrl, { forceSync = false, only = null } = {}) => {
     const admin = createSupabaseAdminClient();
     const summary = [];
 
@@ -798,7 +875,10 @@ const createOrg = (ctx) => {
       return summary;
     }
 
+    let index = -1;
     const step = async (name, action) => {
+      index += 1;
+      if (only !== null && only !== index) return;
       try {
         const result = await action();
         if (result) summary.push(`${name}: ${typeof result === "object" ? JSON.stringify(result) : result}`);
@@ -814,7 +894,7 @@ const createOrg = (ctx) => {
 
     await step("Spielplan", () => syncGames(admin).catch((error) => (log("warn", "Spielplan nicht übernommen", { error: error.message }), null)));
     await step("Vorverkaufstermine", () => syncPresales(admin, { force: forceSync }).catch((error) => (log("warn", "Vorverkaufstermine nicht übernommen", { error: error.message }), null)));
-    await step("Vorverkauf-Erinnerungen", () => runPresaleAlerts(admin));
+    // Die Vorverkauf-Erinnerungen laufen jede Minute in runMinuteJobs().
 
     // 1. Erinnerung 48 Stunden vor Antragsschluss an alle, die noch keine Karte beantragt haben.
     await step("Ticket-Erinnerungen", async () => {
@@ -853,7 +933,9 @@ const createOrg = (ctx) => {
 
     // 2. Antragsschluss vorbei: vergeben, Liste an die Zuständigen, Ergebnis an die Mitglieder.
     await step("Ticketvergabe", async () => {
-      const due = must(await admin.from("ticket_rounds").select("id").eq("status", "open").lte("deadline", nowIso), "Vergaben");
+      // Eine Vergabe pro Lauf (samt Listen und Mails rund 30 Anfragen); eine zweite, die zur
+      // selben Zeit endet, kommt im nächsten Lauf 15 Minuten später dran.
+      const due = must(await admin.from("ticket_rounds").select("id").eq("status", "open").lte("deadline", nowIso).order("deadline").limit(1), "Vergaben");
       let count = 0;
       for (const { id } of due) {
         const result = await allocateRound(admin, id);
@@ -957,7 +1039,13 @@ const createOrg = (ctx) => {
       return old.length;
     });
 
-    log("info", "Automatik gelaufen", { summary: summary.join(" | ") || "nichts zu tun" });
+    // 7. Abgelaufene Login-Sperren löschen.
+    await step("Aufräumen", async () => {
+      await admin.from("rate_limits").delete().lt("expires_at", nowIso);
+      return null;
+    });
+
+    if (only === null || summary.length) log("info", "Automatik gelaufen", { summary: summary.join(" | ") || "nichts zu tun" });
     return summary;
   };
 
@@ -2272,7 +2360,7 @@ const createOrg = (ctx) => {
     }
   };
 
-  return { handle, runScheduledJobs, runMinuteJobs, setFunctions, getStaffForUser, loadProfiles, FUNCTION_LABELS };
+  return { handle, runScheduledJobs, runMinuteJobs, SCHEDULED_STEPS, setFunctions, getStaffForUser, loadProfiles, FUNCTION_LABELS };
 };
 
 module.exports = { createOrg, FUNCTIONS };
