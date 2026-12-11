@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vorlage: Ergebnis (Feed 4:5)</title>
+<!--
+  Vorlage Ergebnis-Post, Feed 1080×1350. Gleicher Look wie spieltag-feed.html.
+  Felder per URL-Parameter überschreiben:
+    titel, untertitel, nummer, wettbewerb, datum, ort, heim, gast, toreheim, toregast, stempel
+  Kurze Teamnamen nehmen (GLADBACH statt BORUSSIA MÖNCHENGLADBACH). Zu lange Zeilen werden automatisch kleiner.
+  Beispiel:
+    ./render.sh ergebnis-feed.html "titel=Derbysieg.&untertitel=Auf Schalke.&nummer=12&wettbewerb=Bundesliga · 12. Spieltag&datum=SA 06.12.&ort=Veltins-Arena&heim=Schalke&gast=Dortmund&toreheim=0&toregast=1&stempel=3 Punkte" ../bilder/datei.png 1080 1350
+-->
+<style>
+  @font-face { font-family: Anton; src: url(../../assets/fonts/anton.woff2) format("woff2"); }
+  @font-face { font-family: Inter; src: url(../../assets/fonts/inter-variable.woff2) format("woff2"); font-weight: 100 900; }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    position: relative;
+    background-color: #000;
+    background-image: radial-gradient(circle, #24241f 2.4px, transparent 2.8px);
+    background-size: 15px 15px;
+    color: #f5f5ef;
+    font-family: Inter, sans-serif;
+  }
+
+  .nummer {
+    position: absolute; right: -40px; top: 330px;
+    font-family: Anton, sans-serif; font-size: 760px; line-height: 0.8;
+    color: transparent; -webkit-text-stroke: 4px #4a4a40;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wettbewerb {
+    position: absolute; left: 64px; top: 64px;
+    font-size: 28px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #ffe500;
+  }
+
+  .titelblock { position: absolute; left: 54px; top: 124px; width: 972px; }
+  h1 {
+    font-family: Anton, sans-serif; font-weight: 400;
+    font-size: 300px; line-height: 0.86; letter-spacing: -0.015em;
+    text-transform: uppercase; color: #ffe500; white-space: nowrap; width: max-content;
+  }
+  .untertitel {
+    font-family: Anton, sans-serif; font-size: 118px; line-height: 1;
+    text-transform: uppercase; color: #f5f5ef; margin: 18px 0 0 8px; white-space: nowrap; width: max-content;
+  }
+
+  /* Gelbes Band mit dem Ergebnis */
+  .band {
+    position: absolute; left: -80px; top: 660px; width: 1240px;
+    background: #ffe500; color: #0b0b0a;
+    transform: rotate(-6deg);
+    padding: 30px 140px 34px;
+    box-shadow: 0 30px 60px -20px rgba(255, 229, 0, 0.35);
+  }
+  .termin {
+    font-family: Anton, sans-serif; font-size: 40px; line-height: 1;
+    font-variant-numeric: tabular-nums; display: flex; gap: 16px; text-transform: uppercase;
+  }
+  .ergebnis {
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 30px;
+    margin-top: 6px; white-space: nowrap;
+  }
+  .team { font-family: Anton, sans-serif; font-size: 76px; line-height: 1; text-transform: uppercase; }
+  .team.heim { text-align: right; }
+  .stand {
+    font-family: Anton, sans-serif; font-size: 230px; line-height: 0.95;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+  }
+
+  .stempel {
+    position: absolute; right: 70px; top: 1050px;
+    border: 6px solid #ffe500; color: #ffe500;
+    border-radius: 12px; padding: 14px 24px 12px;
+    font-family: Anton, sans-serif; font-size: 52px; line-height: 1; text-transform: uppercase;
+    transform: rotate(5deg); white-space: nowrap;
+  }
+  .stempel:empty { display: none; }
+
+  .wasserzeichen {
+    position: absolute; left: 56px; bottom: 56px;
+    width: 124px; height: 124px; border-radius: 50%;
+    opacity: 0.9;
+  }
+  .handle { position: absolute; right: 64px; bottom: 98px; font-size: 28px; font-weight: 700; color: #b4b4a7; }
+</style>
+</head>
+<body>
+  <div class="nummer" data-feld="nummer">12</div>
+
+  <div class="wettbewerb" data-feld="wettbewerb">Bundesliga · 12. Spieltag</div>
+  <div class="titelblock">
+    <h1 data-feld="titel">Derbysieg.</h1>
+    <div class="untertitel" data-feld="untertitel">Auf Schalke.</div>
+  </div>
+
+  <div class="band">
+    <div class="termin"><span data-feld="datum">SA 06.12.</span><span>·</span><span data-feld="ort">Veltins-Arena</span></div>
+    <div class="ergebnis">
+      <span class="team heim" data-feld="heim">Schalke</span>
+      <span class="stand"><span data-feld="toreheim">0</span>:<span data-feld="toregast">1</span></span>
+      <span class="team gast" data-feld="gast">Dortmund</span>
+    </div>
+  </div>
+
+  <div class="stempel" data-feld="stempel">3 Punkte</div>
+
+  <img class="wasserzeichen" src="../../assets/fanclub-logo.jpeg" alt="">
+  <div class="handle">@bottwartalborussen09</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  document.querySelectorAll("[data-feld]").forEach((el) => {
+    const wert = params.get(el.dataset.feld);
+    if (wert !== null) el.textContent = wert;
+  });
+
+  // Zu lange Zeilen verkleinern, bis sie passen
+  const einpassen = (el, maxBreite) => {
+    let groesse = parseFloat(getComputedStyle(el).fontSize);
+    while (el.getBoundingClientRect().width > maxBreite && groesse > 20) {
+      groesse -= 4;
+      el.style.fontSize = groesse + "px";
+    }
+  };
+  document.fonts.ready.then(() => {
+    einpassen(document.querySelector("h1"), 972);
+    einpassen(document.querySelector(".untertitel"), 960);
+    const ergebnis = document.querySelector(".ergebnis");
+    document.querySelectorAll(".team").forEach((team) => {
+      while (ergebnis.scrollWidth > ergebnis.clientWidth && parseFloat(getComputedStyle(team).fontSize) > 30) {
+        document.querySelectorAll(".team").forEach((t) => {
+          t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) - 4 + "px";
+        });
+      }
+    });
+  });
+</script>
+</body>
+</html>

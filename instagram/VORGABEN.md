@@ -47,3 +47,20 @@ Status: **festgelegt am 2026-12-11**, wird bei Bedarf ergänzt.
 
 - **Fanclub-Logo:** immer, als Wasserzeichen unten links
 - **BVB-Logo:** nie (geändert am 2026-12-11)
+
+## Ergebnis-Post nach jedem Spiel
+
+Nach jedem BVB-Pflichtspiel (Bundesliga, DFB-Pokal, Champions League) wird automatisch ein Ergebnis-Post vorbereitet. Michael gibt ihn frei und stellt ihn selbst auf Instagram. Nichts geht ohne Freigabe online.
+
+- **Daten:** Endstand, Datum, Spieltag und Ort aus OpenLigaDB. Nichts dazuerfinden (keine Torschützen, Zuschauerzahlen oder Zitate, wenn sie nicht aus einer Quelle stammen)
+- **Bild:** `vorlagen/ergebnis-feed.html`, Feed 4:5, gerendert mit `vorlagen/render.sh`. Ablage in `bilder/JJJJ-MM-TT_ergebnis_<gegner>.png`
+- **Felder:**
+  - `titel`: ein Wort oder kurzer Ausruf zum Ausgang, z. B. SIEG. / DERBYSIEG. / REMIS. / BITTER.
+  - `untertitel`: kurz, ordnet ein, z. B. „Auf Schalke.“ oder „Heimpleite gegen Leverkusen.“
+  - `stempel`: knapper Kommentar, z. B. „3 Punkte“, „Mund abwischen“, „Weiter geht's“
+  - Teamnamen kurz: GLADBACH statt BORUSSIA MÖNCHENGLADBACH
+- **Caption:** 2–4 Sätze, locker, Ergebnis und ein Gefühl dazu, nächstes Spiel nennen, feste Hashtags. Immer mit `/humanizer` prüfen
+- **Ton nach Niederlagen:** ehrlich, nichts schönreden, kein Gemecker über Schiri oder Gegner
+- **Ablage Text:** `texte/JJJJ-MM-TT_ergebnis_<gegner>.md` mit Render-Befehl und Status „wartet auf Freigabe“
+- **Für unterwegs:** zusätzlich als private Seite auf claude.ai mit Bild zum Herunterladen und Text zum Kopieren
+- **Automatik:** geplanter Claude-Cloud-Task (einrichten mit `/schedule`), läuft jeden Abend gegen 23 Uhr und hört sofort auf, wenn der BVB an dem Tag nicht gespielt hat
