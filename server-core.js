@@ -16,6 +16,7 @@ const { sendMail, notifyAddresses } = require("./utils/mailer");
 const { TICKETSHOP_URL } = require("./utils/presale");
 const { berlinLocalToIso, isoToBerlinLocal } = require("./utils/time");
 const { createOrg } = require("./features/org");
+const { createApplications } = require("./features/applications");
 
 const platform = {
   // Liest eine öffentliche Datei ("/index.html") und wirft einen Fehler, wenn es sie nicht gibt.
@@ -349,6 +350,7 @@ const AUDIT_RESOURCES = {
   events: "Termin",
   users: "Mitglied",
   requests: "Mitgliedsantrag",
+  applications: "Aufnahmeantrag",
   games: "Spiel",
   rounds: "Ticketvergabe",
   trips: "Fahrt",
@@ -514,6 +516,26 @@ const joinMailsPerDay = createLimiter("join-mail", 20, 24 * 60 * 60 * 1000);
 const contactByIp = createLimiter("contact-ip", 5, 60 * 60 * 1000);
 const contactMailsPerDay = createLimiter("contact-mail", 30, 24 * 60 * 60 * 1000);
 
+// Legt ein Mitgliedskonto ohne bekanntes Passwort an und gibt den Einladungslink zurück.
+// Gibt es die Adresse schon, kommt ein 409 mit Hinweis, was stattdessen zu tun ist.
+const createInvitedMember = async (admin, { name, email }, alreadyHint = "Schick bei Bedarf unter „Mitglieder“ einen neuen Link.") => {
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email,
+    password: randomPassword(),
+    email_confirm: true,
+    user_metadata: { display_name: cleanDisplayName(name) || email },
+    app_metadata: { role: "member" },
+  });
+
+  if (isEmailTaken(error)) {
+    throw httpError(409, `Für diese E-Mail gibt es schon ein Konto. ${alreadyHint}`);
+  }
+
+  if (error) throw error;
+
+  return createAccountLink(admin, created.user.id, "invite");
+};
+
 const getRequestId = (pathname, suffix = "") => {
   const match = pathname.match(new RegExp(`^/api/admin/requests/([^/]+)${suffix}$`));
 
@@ -526,6 +548,10 @@ const getRequestId = (pathname, suffix = "") => {
 
 const routeAdminRequest = async (request, response, pathname, adminAuth) => {
   const { admin, user: currentUser } = adminAuth;
+
+  if (await applications.handleAdmin(request, response, pathname, adminAuth)) {
+    return true;
+  }
 
   if (pathname === "/api/admin/requests" && request.method === "GET") {
     // Alte, liegengebliebene Anträge automatisch löschen (Datensparsamkeit).
@@ -564,27 +590,7 @@ const routeAdminRequest = async (request, response, pathname, adminAuth) => {
       return true;
     }
 
-    const { data: created, error: createError } = await admin.auth.admin.createUser({
-      email: joinRequest.email,
-      password: randomPassword(),
-      email_confirm: true,
-      user_metadata: { display_name: cleanDisplayName(joinRequest.name) || joinRequest.email },
-      app_metadata: { role: "member" },
-    });
-
-    if (isEmailTaken(createError)) {
-      sendJson(response, 409, {
-        error: "Für diese E-Mail gibt es schon ein Konto. Lehne den Antrag ab und schick bei Bedarf unter „Mitglieder“ einen neuen Link.",
-      });
-      return true;
-    }
-
-    if (createError) {
-      sendServerError(response, createError);
-      return true;
-    }
-
-    const link = await createAccountLink(admin, created.user.id, "invite");
+    const link = await createInvitedMember(admin, joinRequest, "Lehne den Antrag ab und schick bei Bedarf unter „Mitglieder“ einen neuen Link.");
     await admin.from("membership_requests").delete().eq("id", id);
 
     response.auditAction = "freigeschaltet";
@@ -1333,6 +1339,23 @@ const org = createOrg({
   SECURITY_HEADERS,
 });
 
+const applications = createApplications({
+  sendJson,
+  send,
+  readJsonBody,
+  httpError,
+  sendServerError,
+  createSupabaseAdminClient,
+  createLimiter,
+  getClientIp,
+  getSiteOrigin,
+  getTodayInBerlin,
+  sendNotification,
+  createInvitedMember,
+  maskEmail,
+  SUPABASE_UNAVAILABLE_MESSAGE,
+});
+
 const handleApi = async (request, response, pathname) => {
   const handledAdminApi = await handleAdminApi(request, response, pathname);
 
@@ -1341,6 +1364,11 @@ const handleApi = async (request, response, pathname) => {
   }
 
   if (await org.handle(request, response, pathname)) {
+    return true;
+  }
+
+  // Aufnahmeantrag über den persönlichen Link (features/applications.js).
+  if (await applications.handlePublic(request, response, pathname)) {
     return true;
   }
 
@@ -2132,6 +2160,11 @@ const PUBLIC_FILES = new Set([
   "/spielplan.html",
   "/willkommen.html",
   "/willkommen.js",
+  "/antrag.html",
+  "/antrag.js",
+  "/signature-pad.js",
+  "/application-pdf.js",
+  "/vendor/pdf-lib.min.js",
   "/app.css",
   "/scoreboard.js",
   "/spielplan.js",

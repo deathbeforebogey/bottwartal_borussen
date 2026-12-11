@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#ffe500" />
+    <link rel="icon" type="image/jpeg" href="/assets/fanclub-logo.jpeg" />
+    <link rel="apple-touch-icon" href="/assets/fanclub-logo.jpeg" />
+    <link rel="preload" href="/assets/fonts/anton.woff2" as="font" type="font/woff2" crossorigin />
+    <title>Aufnahmeantrag | Bottwartal Borussen</title>
+    <meta name="referrer" content="no-referrer" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body class="page-auth">
+    <main class="auth">
+      <section class="auth-wall" aria-hidden="true">
+        <a class="brand brand-dark" href="/" tabindex="-1">
+          <img src="/assets/fanclub-logo.jpeg" alt="" width="44" height="44" />
+          <span class="brand-text"><strong>Bottwartal Borussen</strong><small>BVB-Fanclub</small></span>
+        </a>
+        <div class="auth-wall-body">
+          <img class="auth-wall-logo" src="/assets/fanclub-logo.jpeg" alt="" width="160" height="160" />
+          <p class="auth-wall-title">Jetzt wird's<br />offiziell.</p>
+        </div>
+      </section>
+
+      <section class="auth-panel" aria-labelledby="application-title">
+        <a class="back-link" href="/">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18.75 8.25 12 15 5.25" /></svg>
+          Zur Startseite
+        </a>
+
+        <div class="auth-form-wrap application-wrap">
+          <h1 id="application-title" data-application-title>Aufnahmeantrag</h1>
+          <p class="muted" data-application-intro>Dein Link wird geprüft …</p>
+
+          <form class="form" data-application-form novalidate hidden>
+            <fieldset class="form-group">
+              <legend>Kontaktdaten</legend>
+              <div class="field">
+                <label for="lastName">Name</label>
+                <input id="lastName" name="lastName" autocomplete="family-name" maxlength="80" required />
+              </div>
+              <div class="field">
+                <label for="firstName">Vorname</label>
+                <input id="firstName" name="firstName" autocomplete="given-name" maxlength="80" required />
+              </div>
+            </fieldset>
+
+            <fieldset class="form-group">
+              <legend>Anschrift</legend>
+              <div class="field">
+                <label for="street">Straße und Hausnummer</label>
+                <input id="street" name="street" autocomplete="street-address" maxlength="120" required />
+              </div>
+              <div class="field-row">
+                <div class="field field-postal">
+                  <label for="postalCode">PLZ</label>
+                  <input id="postalCode" name="postalCode" autocomplete="postal-code" inputmode="numeric" maxlength="5" pattern="[0-9]{4,5}" required />
+                </div>
+                <div class="field">
+                  <label for="city">Stadt</label>
+                  <input id="city" name="city" autocomplete="address-level2" maxlength="80" required />
+                </div>
+              </div>
+              <div class="field">
+                <label for="email">E-Mail</label>
+                <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required />
+              </div>
+              <div class="field">
+                <label for="phone">Telefonnummer</label>
+                <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required />
+              </div>
+            </fieldset>
+
+            <label class="consent">
+              <input type="checkbox" name="consent" required />
+              <span>
+                Hiermit beantrage ich, <strong data-application-fullname>…</strong>, die Aufnahme in den offiziellen
+                BVB-Fanclub Bottwartal Borussen zum nächstmöglichen Zeitpunkt. Ich bin mir der Voraussetzungen,
+                Rahmenbedingungen und der Pflichten gemäß der Satzung bewusst.
+              </span>
+            </label>
+
+            <div class="field">
+              <span class="label" id="signature-label">Unterschrift</span>
+              <div class="signature-box">
+                <canvas class="signature-canvas" data-signature role="img" aria-labelledby="signature-label" aria-describedby="signature-hint"></canvas>
+                <span class="signature-line" aria-hidden="true"></span>
+                <button class="signature-clear" type="button" data-signature-clear hidden>Löschen</button>
+              </div>
+              <p class="hint" id="signature-hint">Unterschreib mit dem Finger oder der Maus im weißen Feld.</p>
+            </div>
+
+            <p class="hint">
+              Dein Antrag geht an den Vorstand und nach der Aufnahme an Borussia Dortmund. Mehr dazu in der
+              <a href="/datenschutz.html#aufnahmeantrag">Datenschutzerklärung</a>.
+            </p>
+
+            <p class="form-message is-error" data-application-message role="alert"></p>
+            <button class="button button-yellow button-block" type="submit" data-application-submit>Antrag absenden</button>
+          </form>
+
+          <p class="auth-help muted">
+            Probleme mit dem Link? Schreib uns an
+            <a href="mailto:bottwartal.borussen09@web.de">bottwartal.borussen09@web.de</a>.
+          </p>
+        </div>
+
+        <footer class="auth-footer">
+          <a href="/kontakt.html">Kontakt</a>
+          <a href="/impressum.html">Impressum</a>
+          <a href="/datenschutz.html">Datenschutz</a>
+        </footer>
+      </section>
+    </main>
+
+    <script src="/signature-pad.js" defer></script>
+    <script src="/antrag.js" defer></script>
+  </body>
+</html>

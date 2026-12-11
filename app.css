@@ -2664,6 +2664,149 @@ input[type="checkbox"] {
   margin-top: 18px;
 }
 
+/* --- Aufnahmeantrag und Unterschrift --------------------------------------------- */
+
+.application-wrap {
+  max-width: 480px;
+}
+
+.form-group {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form-group legend {
+  margin-bottom: 14px;
+  padding: 0;
+  color: var(--yellow);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 12px;
+}
+
+.consent {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.consent input {
+  margin-top: 2px;
+}
+
+.consent strong {
+  color: var(--yellow);
+}
+
+.signature-box {
+  position: relative;
+  border-radius: var(--radius-s);
+  background: var(--white);
+}
+
+.signature-canvas {
+  display: block;
+  width: 100%;
+  height: 180px;
+  border-radius: var(--radius-s);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* Linie wie auf dem Papier, als Orientierung */
+.signature-line {
+  position: absolute;
+  right: 20px;
+  bottom: 40px;
+  left: 20px;
+  border-bottom: 1px solid #b9b9ae;
+  pointer-events: none;
+}
+
+.signature-clear {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d6d5cc;
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--on-light);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.signature-clear:hover {
+  border-color: var(--on-light);
+}
+
+.sign-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.sign-dialog .field {
+  margin-top: 18px;
+}
+
+.sign-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin-top: 18px;
+}
+
+.sign-details dt {
+  color: var(--on-dark-muted);
+  font-size: 0.8rem;
+}
+
+.sign-details dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.sign-applicant {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  color: var(--on-dark-muted);
+  font-size: 0.8rem;
+}
+
+.sign-applicant img {
+  max-width: 260px;
+  max-height: 80px;
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--white);
+  object-fit: contain;
+  object-position: left center;
+}
+
+@media (max-width: 520px) {
+  .sign-details {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- Rechtliche Seiten ----------------------------------------------------------- */
 
 .page-legal {

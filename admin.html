@@ -65,6 +65,11 @@
           <span>Anfragen</span>
           <b class="tab-count" data-requests-count hidden></b>
         </a>
+        <a href="#antraege" data-area="admin">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.25 3.75H6.75a1.5 1.5 0 0 0-1.5 1.5v13.5a1.5 1.5 0 0 0 1.5 1.5h10.5a1.5 1.5 0 0 0 1.5-1.5V8.25Z" /><path d="M14.25 3.75v4.5h4.5M8.25 16.5c1-1.5 1.75-1.5 2.25 0s1.25 1.5 2.25 0 1.5-1 2.25 0" /></svg>
+          <span>Anträge</span>
+          <b class="tab-count" data-applications-count hidden></b>
+        </a>
         <a href="#mitglieder" data-area="admin">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.25" r="3.25" /><path d="M3 19.5c.6-3 3-4.75 6-4.75s5.4 1.75 6 4.75" /><path d="M15.75 5.25a3.25 3.25 0 0 1 0 6M18 14.9c1.6.6 2.7 2 3 4.6" /></svg>
           <span>Mitglieder</span>
@@ -333,11 +338,32 @@
         <div>
           <h2>Anfragen</h2>
           <p>
-            Anträge von der Startseite. „Freischalten“ legt das Konto an und erzeugt einen Einladungslink,
-            den du per WhatsApp oder Mail weitergibst. Unbearbeitete Anträge werden nach 90 Tagen gelöscht.
+            Anfragen von der Startseite. Erst kennenlernen, dann entscheiden: „Antrag schicken“ erzeugt einen
+            persönlichen Link zum Aufnahmeantrag (weiter unter „Anträge“). „Freischalten“ legt nur das Konto an,
+            ohne Antrag. Unbearbeitete Anfragen werden nach 90 Tagen gelöscht.
           </p>
         </div>
         <div class="admin-list" data-requests-list></div>
+      </section>
+
+      <section class="admin-section" id="antraege" data-area="admin" hidden>
+        <div>
+          <h2>Aufnahmeanträge</h2>
+          <p>
+            Der Papierantrag für den BVB, online. Du schickst einen persönlichen Link (14 Tage gültig, nur einmal
+            nutzbar). Die Person füllt aus und unterschreibt, danach unterschreibt ihr als Vorstand und ladet das PDF
+            für den BVB herunter. Ohne Link ist das Formular nicht erreichbar. Fertige Anträge werden nach 90 Tagen
+            gelöscht: Das PDF also für eure Unterlagen speichern.
+          </p>
+        </div>
+        <form class="admin-form" data-application-form>
+          <h3>Antrag verschicken</h3>
+          <label>Name<input name="name" maxlength="80" required placeholder="z. B. Max Mustermann" /></label>
+          <label>E-Mail (optional)<input name="email" type="email" maxlength="254" /></label>
+          <p class="muted">Name und E-Mail stehen schon im Formular; die Person kann sie korrigieren.</p>
+          <button class="button button-yellow" type="submit">Link erstellen</button>
+        </form>
+        <div class="admin-list" data-applications-list></div>
       </section>
 
       <section class="admin-section" id="mitglieder" data-area="admin" hidden>
@@ -409,6 +435,31 @@
       </div>
     </dialog>
 
+    <dialog class="invite-dialog sign-dialog" data-sign-dialog aria-labelledby="sign-title">
+      <h2 id="sign-title">Antrag unterschreiben</h2>
+      <p>Prüf die Angaben. Mit deiner Unterschrift als Vorstand ist der Antrag fertig für den BVB.</p>
+      <dl class="sign-details" data-sign-details></dl>
+      <div class="sign-applicant">
+        <span>Unterschrift Antragsteller</span>
+        <img alt="Unterschrift der antragstellenden Person" data-sign-applicant />
+      </div>
+      <div class="field">
+        <span class="label" id="board-signature-label">Unterschrift Vorstand</span>
+        <div class="signature-box">
+          <canvas class="signature-canvas" data-board-signature role="img" aria-labelledby="board-signature-label"></canvas>
+          <span class="signature-line" aria-hidden="true"></span>
+          <button class="signature-clear" type="button" data-board-signature-clear hidden>Löschen</button>
+        </div>
+      </div>
+      <p class="form-message is-error" data-sign-message role="alert"></p>
+      <div class="invite-actions">
+        <button class="button button-yellow" type="button" data-sign-submit>Unterschreiben</button>
+        <button class="button button-ghost-dark" type="button" data-sign-preview>PDF-Vorschau</button>
+        <button class="button button-ghost-dark" type="button" data-sign-close>Abbrechen</button>
+      </div>
+    </dialog>
+
+    <script src="/signature-pad.js" defer></script>
     <script src="/admin.js" defer></script>
     <script src="/admin-org.js" defer></script>
   </body>

@@ -12,6 +12,9 @@ const auditList = document.querySelector("[data-audit-list]");
 const requestsList = document.querySelector("[data-requests-list]");
 const requestsCount = document.querySelector("[data-requests-count]");
 const userSubmit = document.querySelector("[data-user-submit]");
+const applicationForm = document.querySelector("[data-application-form]");
+const applicationsList = document.querySelector("[data-applications-list]");
+const applicationsCount = document.querySelector("[data-applications-count]");
 
 const escapeHtml = (value = "") =>
   String(value ?? "")
@@ -244,6 +247,22 @@ const showInviteLink = (link) => {
   const firstName = (link.name || "").split(" ")[0];
   const greeting = firstName && !firstName.includes("@") ? `Hallo ${firstName},` : "Hallo,";
   const isInvite = link.purpose === "invite";
+
+  if (link.purpose === "application") {
+    const text =
+      `${greeting}\n\nschön, dass du bei den Bottwartal Borussen mitmachen willst! Über diesen Link füllst du den Aufnahmeantrag aus und unterschreibst direkt auf dem Handy:\n${url}\n\n` +
+      `Der Link ist nur für dich, funktioniert einmal und gilt bis ${formatDate(link.expiresAt)}. Danach unterschreibt der Vorstand und der Antrag geht an den BVB.`;
+    inviteDialog.querySelector("[data-invite-title]").textContent = "Link zum Aufnahmeantrag";
+    inviteDialog.querySelector("[data-invite-text]").textContent =
+      `Schick diese Nachricht an ${link.name}${link.email ? ` (${link.email})` : ""}. Ein neuer Link macht den alten ungültig.`;
+    inviteMessage.value = text;
+    inviteDialog.querySelector("[data-invite-whatsapp]").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    inviteDialog.querySelector("[data-invite-mail]").href =
+      `mailto:${encodeURIComponent(link.email || "")}?subject=${encodeURIComponent("Dein Aufnahmeantrag bei den Bottwartal Borussen")}&body=${encodeURIComponent(text)}`;
+    inviteDialog.showModal();
+    return;
+  }
+
   const text = isInvite
     ? `${greeting}\n\nÜber diesen Link legst du dein Passwort fest und kommst direkt in den Mitgliederbereich:\n${url}\nDer Link gilt bis ${formatDate(link.expiresAt)}.\n\n` +
       `📱 Als App aufs Handy:\n` +
@@ -299,12 +318,29 @@ const loadRequests = async () => {
             <span>${escapeHtml(request.email)} · ${escapeHtml(formatDateTime(request.created_at))}</span>
             ${request.message ? `<p class="admin-row-note">${escapeHtml(request.message)}</p>` : ""}
           </div>
+          <button type="button" data-apply-request="${escapeHtml(request.id)}">Antrag schicken</button>
           <button type="button" data-approve-request="${escapeHtml(request.id)}">Freischalten</button>
           <button type="button" data-reject-request="${escapeHtml(request.id)}">Ablehnen</button>
         </article>
       `
     )
     .join("");
+
+  requestsList.querySelectorAll("[data-apply-request]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        const link = await api("/api/admin/applications", {
+          method: "POST",
+          body: JSON.stringify({ requestId: button.dataset.applyRequest }),
+        });
+        await Promise.all([loadRequests(), loadApplications()]);
+        showInviteLink({ ...link, purpose: "application" });
+      }, "Antrag angelegt. Jetzt den Link weitergeben.").finally(() => {
+        button.disabled = false;
+      });
+    });
+  });
 
   requestsList.querySelectorAll("[data-approve-request]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -330,6 +366,262 @@ const loadRequests = async () => {
     });
   });
 };
+
+// --- Aufnahmeanträge --------------------------------------------------------------
+const signDialog = document.querySelector("[data-sign-dialog]");
+const signMessage = document.querySelector("[data-sign-message]");
+const signSubmit = document.querySelector("[data-sign-submit]");
+const boardClear = document.querySelector("[data-board-signature-clear]");
+let boardPad = null;
+let signingId = null;
+let signingItem = null;
+
+// Das PDF entsteht hier im Browser (application-pdf.js mit pdf-lib), nicht auf dem Server.
+// Bibliothek und Vorlage werden erst beim ersten PDF geladen.
+const loadScript = (src) =>
+  new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("PDF-Werkzeug konnte nicht geladen werden."));
+    document.head.append(script);
+  });
+
+let pdfToolsPromise = null;
+
+const loadPdfTools = () => {
+  pdfToolsPromise ||= (async () => {
+    await loadScript("/vendor/pdf-lib.min.js");
+    await loadScript("/application-pdf.js");
+    const response = await fetch("/api/admin/applications/template", { credentials: "same-origin" });
+    if (!response.ok) throw new Error("Die Vorlage für den Antrag konnte nicht geladen werden.");
+    return { template: await response.arrayBuffer(), pdf: window.ApplicationPdf };
+  })().catch((error) => {
+    pdfToolsPromise = null;
+    throw error;
+  });
+  return pdfToolsPromise;
+};
+
+const downloadApplicationPdf = async (item) => {
+  const { template, pdf } = await loadPdfTools();
+  const bytes = await pdf.render(template, item);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = pdf.fileName(item);
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+
+const applicationName = (item) =>
+  item.first_name ? `${item.first_name} ${item.last_name}` : item.invited_name;
+
+const applicationState = (item) => {
+  if (item.status === "completed") {
+    return `Fertig · Vorstand hat am ${formatDate(item.board_signed_on)} unterschrieben${item.account_created_at ? " · Konto angelegt" : ""}`;
+  }
+  if (item.status === "submitted") {
+    return `Ausgefüllt am ${formatDateTime(item.submitted_at)} · wartet auf Unterschrift des Vorstands`;
+  }
+  return new Date(item.expires_at) < new Date()
+    ? `Link abgelaufen am ${formatDate(item.expires_at)}`
+    : `Link verschickt · gültig bis ${formatDate(item.expires_at)}`;
+};
+
+const applicationButtons = (item) => {
+  const id = escapeHtml(item.id);
+  const buttons = [];
+  if (item.status === "invited") buttons.push(`<button type="button" data-app-link="${id}">Neuer Link</button>`);
+  if (item.status === "submitted") buttons.push(`<button type="button" data-app-sign="${id}">Prüfen &amp; unterschreiben</button>`);
+  if (item.status === "completed") {
+    buttons.push(`<button type="button" data-app-pdf="${id}">PDF</button>`);
+    if (!item.account_created_at) buttons.push(`<button type="button" data-app-account="${id}">Konto anlegen</button>`);
+  }
+  buttons.push(`<button type="button" data-app-delete="${id}">Löschen</button>`);
+  return buttons.join("");
+};
+
+const loadApplications = async () => {
+  const items = await api("/api/admin/applications");
+  const waiting = items.filter((item) => item.status === "submitted").length;
+  applicationsCount.textContent = waiting;
+  applicationsCount.hidden = !waiting;
+
+  if (!items.length) {
+    applicationsList.innerHTML = '<p class="admin-empty">Noch keine Aufnahmeanträge.</p>';
+    return;
+  }
+
+  applicationsList.innerHTML = items
+    .map(
+      (item) => `
+        <article class="admin-row">
+          <div>
+            <strong>${escapeHtml(applicationName(item))}</strong>
+            <span>${escapeHtml(applicationState(item))}</span>
+            ${item.city ? `<span>${escapeHtml(item.city)} · ${escapeHtml(item.applicant_email || "")}</span>` : item.invited_email ? `<span>${escapeHtml(item.invited_email)}</span>` : ""}
+          </div>
+          ${applicationButtons(item)}
+        </article>
+      `
+    )
+    .join("");
+
+  const byId = (id) => items.find((item) => item.id === id);
+
+  applicationsList.querySelectorAll("[data-app-link]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        const link = await api(`/api/admin/applications/${button.dataset.appLink}/link`, { method: "POST", body: "{}" });
+        await loadApplications();
+        showInviteLink({ ...link, purpose: "application" });
+      }, "Neuer Link erstellt, der alte gilt nicht mehr.").finally(() => {
+        button.disabled = false;
+      });
+    });
+  });
+
+  applicationsList.querySelectorAll("[data-app-sign]").forEach((button) => {
+    button.addEventListener("click", () => openSignDialog(button.dataset.appSign));
+  });
+
+  applicationsList.querySelectorAll("[data-app-pdf]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        await downloadApplicationPdf(await api(`/api/admin/applications/${button.dataset.appPdf}`));
+      }, "PDF heruntergeladen.").finally(() => {
+        button.disabled = false;
+      });
+    });
+  });
+
+  applicationsList.querySelectorAll("[data-app-account]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      runAction(async () => {
+        const link = await api(`/api/admin/applications/${button.dataset.appAccount}/account`, { method: "POST", body: "{}" });
+        await Promise.all([loadApplications(), loadUsers()]);
+        showInviteLink({ ...link, purpose: "invite" });
+      }, "Konto angelegt. Jetzt den Einladungslink weitergeben.").finally(() => {
+        button.disabled = false;
+      });
+    });
+  });
+
+  applicationsList.querySelectorAll("[data-app-delete]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const item = byId(button.dataset.appDelete);
+      const hint = item.status === "completed" ? " Hast du das PDF gespeichert?" : "";
+      if (!window.confirm(`Antrag von „${applicationName(item)}“ löschen?${hint} Das kann nicht rückgängig gemacht werden.`)) return;
+      runAction(async () => {
+        await api(`/api/admin/applications/${item.id}`, { method: "DELETE" });
+        await loadApplications();
+      }, "Antrag gelöscht.");
+    });
+  });
+};
+
+applicationForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const button = applicationForm.querySelector('[type="submit"]');
+  button.disabled = true;
+  runAction(async () => {
+    const link = await api("/api/admin/applications", {
+      method: "POST",
+      body: JSON.stringify({ name: applicationForm.elements.name.value, email: applicationForm.elements.email.value }),
+    });
+    applicationForm.reset();
+    await loadApplications();
+    showInviteLink({ ...link, purpose: "application" });
+  }, "Antrag angelegt. Jetzt den Link weitergeben.").finally(() => {
+    button.disabled = false;
+  });
+});
+
+const openSignDialog = async (id) => {
+  let item;
+  try {
+    item = await api(`/api/admin/applications/${id}`);
+  } catch (error) {
+    setStatus(`Fehler: ${error.message}`);
+    return;
+  }
+
+  signingId = id;
+  signingItem = item;
+  loadPdfTools().catch(() => {});
+  const rows = [
+    ["Name", item.last_name],
+    ["Vorname", item.first_name],
+    ["Straße", item.street],
+    ["PLZ / Stadt", `${item.postal_code} ${item.city}`],
+    ["E-Mail", item.applicant_email],
+    ["Telefon", item.phone],
+    ["Unterschrieben am", formatDate(item.applicant_signed_on)],
+  ];
+  signDialog.querySelector("[data-sign-details]").innerHTML = rows
+    .map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`)
+    .join("");
+  signDialog.querySelector("[data-sign-applicant]").src = item.applicant_signature;
+  signMessage.textContent = "";
+  signDialog.showModal();
+
+  // Erst wenn der Dialog sichtbar ist, hat das Unterschriftfeld eine Größe.
+  boardPad ||= new window.SignaturePad(signDialog.querySelector("[data-board-signature]"), {
+    onChange: (empty) => {
+      boardClear.hidden = empty;
+    },
+  });
+  boardPad.resize();
+  boardPad.clear();
+};
+
+boardClear.addEventListener("click", () => boardPad?.clear());
+
+// Vorschau mit dem, was gerade im Feld steht (oder ohne Vorstandsunterschrift).
+document.querySelector("[data-sign-preview]").addEventListener("click", () => {
+  signMessage.textContent = "";
+  const boardSignature = boardPad?.toDataUrl() || null;
+  downloadApplicationPdf({
+    ...signingItem,
+    board_signature: boardSignature,
+    board_signed_on: boardSignature ? new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) : null,
+  }).catch((error) => {
+    signMessage.textContent = error.message;
+  });
+});
+document.querySelector("[data-sign-close]").addEventListener("click", () => signDialog.close());
+
+signSubmit.addEventListener("click", () => {
+  const signature = boardPad?.toDataUrl();
+  signMessage.textContent = "";
+
+  if (!signature) {
+    signMessage.textContent = "Bitte im weißen Feld unterschreiben.";
+    return;
+  }
+
+  signSubmit.disabled = true;
+  // Fehler im Dialog zeigen: Die Meldung unten am Rand läge hinter dem Dialog.
+  api(`/api/admin/applications/${signingId}/sign`, { method: "POST", body: JSON.stringify({ signature }) })
+    .then(async () => {
+      signDialog.close();
+      setStatus("Unterschrieben. Das PDF für den BVB ist fertig.");
+      loadAudit().catch(() => {});
+      await loadApplications();
+    })
+    .catch((error) => {
+      signMessage.textContent = error.message;
+    })
+    .finally(() => {
+      signSubmit.disabled = false;
+    });
+});
 
 const FUNCTION_NAMES = { vorstand: "Vorstand", ticketwart: "Ticketwart", fahrtenwart: "Fahrtenwart", kassenwart: "Kassenwart" };
 
@@ -624,7 +916,12 @@ const initAdmin = async () => {
     loadUsers(),
     loadAudit(),
     loadRequests(),
+    loadApplications(),
   ]);
+
+  if (results[7].status === "rejected") {
+    showSetupMessage(applicationsList, results[7].reason.message);
+  }
 
   if (results[6].status === "rejected") {
     showSetupMessage(requestsList, results[6].reason.message);

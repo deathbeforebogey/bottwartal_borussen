@@ -14,7 +14,8 @@
     "mail:preview": "node scripts/mail-preview.js",
     "db:bundle": "node scripts/build-sql.js",
     "push:keys": "node scripts/push-keys.js",
-    "jobs": "node scripts/run-jobs.js"
+    "jobs": "node scripts/run-jobs.js",
+    "antrag:vorlage": "node scripts/build-application-template.js"
   },
   "engines": {
     "node": ">=20"
@@ -24,6 +25,7 @@
     "@supabase/supabase-js": "^2.106.0"
   },
   "devDependencies": {
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.171.0",
+    "pdf-lib": "^1.17.1"
   }
 }
