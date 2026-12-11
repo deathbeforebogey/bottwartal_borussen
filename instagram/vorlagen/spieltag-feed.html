@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vorlage: Spieltag (Feed 4:5)</title>
+<!--
+  Vorlage Spieltag-Ankündigung, Feed 1080×1350.
+  Felder per URL-Parameter überschreiben:
+    titel, untertitel, nummer, wettbewerb, datum, zeit, heim, gast, ort, stempel
+  Beispiel:
+    ./render.sh spieltag-feed.html "titel=HEIMSPIEL&untertitel=GEGEN LEIPZIG&nummer=14&gast=LEIPZIG" ../bilder/datei.png 1080 1350
+-->
+<style>
+  @font-face { font-family: Anton; src: url(../../assets/fonts/anton.woff2) format("woff2"); }
+  @font-face { font-family: Inter; src: url(../../assets/fonts/inter-variable.woff2) format("woff2"); font-weight: 100 900; }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    position: relative;
+    background-color: #000;
+    /* LED-Punktraster wie auf der Anzeigetafel der Website */
+    background-image: radial-gradient(circle, #24241f 2.4px, transparent 2.8px);
+    background-size: 15px 15px;
+    color: #f5f5ef;
+    font-family: Inter, sans-serif;
+  }
+
+  /* Riesige Spieltag-Nummer im Hintergrund, nur als Kontur */
+  .nummer {
+    position: absolute; right: -40px; top: 330px;
+    font-family: Anton, sans-serif; font-size: 760px; line-height: 0.8;
+    color: transparent; -webkit-text-stroke: 4px #4a4a40;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wettbewerb {
+    position: absolute; left: 64px; top: 64px;
+    font-size: 28px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #ffe500;
+  }
+
+  h1 {
+    position: absolute; left: 54px; top: 124px;
+    font-family: Anton, sans-serif; font-weight: 400;
+    font-size: 330px; line-height: 0.86; letter-spacing: -0.015em;
+    text-transform: uppercase; color: #ffe500;
+  }
+  .untertitel {
+    position: absolute; left: 62px; top: 420px;
+    font-family: Anton, sans-serif; font-size: 118px; line-height: 1;
+    text-transform: uppercase; color: #f5f5ef;
+  }
+
+  /* Gelbes Band schräg durchs Bild: die Paarung */
+  .band {
+    position: absolute; left: -80px; top: 640px; width: 1240px;
+    background: #ffe500; color: #0b0b0a;
+    transform: rotate(-6deg);
+    padding: 34px 140px 38px;
+    box-shadow: 0 30px 60px -20px rgba(255, 229, 0, 0.35);
+  }
+  .termin {
+    font-family: Anton, sans-serif; font-size: 46px; line-height: 1;
+    font-variant-numeric: tabular-nums; display: flex; gap: 18px;
+  }
+  .paarung {
+    font-family: Anton, sans-serif; font-size: 112px; line-height: 0.95;
+    text-transform: uppercase; margin-top: 14px; white-space: nowrap;
+  }
+  .paarung .vs { font-size: 52px; vertical-align: middle; margin: 0 18px; position: relative; top: -10px; }
+  .ort { font-size: 30px; font-weight: 700; margin-top: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: #3a3500; }
+
+  /* Stempel */
+  .stempel {
+    position: absolute; right: 70px; top: 1030px;
+    border: 6px solid #ffe500; color: #ffe500;
+    border-radius: 12px; padding: 14px 24px 12px;
+    font-family: Anton, sans-serif; font-size: 52px; line-height: 1; text-transform: uppercase;
+    transform: rotate(5deg);
+  }
+
+  /* Fanclub-Logo als Wasserzeichen unten links */
+  .wasserzeichen {
+    position: absolute; left: 56px; bottom: 56px;
+    width: 124px; height: 124px; border-radius: 50%;
+    opacity: 0.9;
+  }
+  .handle { position: absolute; right: 64px; bottom: 98px; font-size: 28px; font-weight: 700; color: #b4b4a7; }
+</style>
+</head>
+<body>
+  <div class="nummer" data-feld="nummer">13</div>
+
+  <div class="wettbewerb" data-feld="wettbewerb">Bundesliga · 13. Spieltag</div>
+  <h1 data-feld="titel">Anpfiff</h1>
+  <div class="untertitel" data-feld="untertitel">auf Instagram.</div>
+
+  <div class="band">
+    <div class="termin"><span data-feld="datum">SA 12.12.</span><span>·</span><span data-feld="zeit">15:30</span></div>
+    <div class="paarung"><span data-feld="heim">Dortmund</span><span class="vs">VS</span><span data-feld="gast">Augsburg</span></div>
+    <div class="ort" data-feld="ort">Signal Iduna Park</div>
+  </div>
+
+  <div class="stempel" data-feld="stempel">Als Tabellenführer</div>
+
+  <img class="wasserzeichen" src="../../assets/fanclub-logo.jpeg" alt="">
+  <div class="handle">@bottwartalborussen09</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  document.querySelectorAll("[data-feld]").forEach((el) => {
+    const wert = params.get(el.dataset.feld);
+    if (wert !== null) el.textContent = wert;
+  });
+</script>
+</body>
+</html>
