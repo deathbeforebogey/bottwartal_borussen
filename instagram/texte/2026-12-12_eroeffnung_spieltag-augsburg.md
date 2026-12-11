@@ -1,7 +1,7 @@
 # Eröffnungspost: Spieltag BVB – Augsburg
 
 Bild: `bilder/2026-12-12_eroeffnung_spieltag-augsburg.png` (Feed 4:5)
-Render: `vorlagen/render.sh spieltag-feed.html "wettbewerb=Bottwartal Borussen · jetzt auf Instagram&untertitel=Wir sind neu hier.&ort=Signal Iduna Park · 13. Spieltag" ../bilder/2026-12-12_eroeffnung_spieltag-augsburg.png 1080 1350`
+Render: `vorlagen/render.sh spieltag-feed.html "wettbewerb=Bottwartal Borussen · jetzt auf Instagram&untertitel=&ort=Signal Iduna Park · 13. Spieltag" ../bilder/2026-12-12_eroeffnung_spieltag-augsburg.png 1080 1350`
 Posten: Freitag, 11.12.2026
 Fakten: Spielplan und Ergebnisse von OpenLigaDB, Stand 11.12.2026
 Status: Humanizer geprüft, wartet auf Freigabe
