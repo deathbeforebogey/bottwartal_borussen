@@ -16,6 +16,8 @@ Status: **festgelegt am 2026-12-11**, wird bei Bedarf ergänzt.
 - **Schriften:** Anton für Überschriften und Zahlen, Inter für Fließtext
 - **Logo:** `assets/fanclub-logo.jpeg`
 - **Ton:** locker, wie man unter Fußballfans redet, per Du, ohne Werbesprache. Jeder Text wird vor dem Posten mit `/humanizer` geprüft
+  - Captions „frei von der Leber weg“: so, wie man es einem Kumpel im Fanclub-Chat schreiben würde. Ansprache wie „Leute“, Ausrufe, kleine Seitenhiebe auf uns selbst, Umgangssprache (Pleite, Dreier, läuft) sind erwünscht. Kein Bericht-Stil wie „Nach 13 Spieltagen stehen wir mit 30 Punkten ganz oben“ (festgelegt am 2026-12-15)
+  - Trotzdem anständig: kein Fluchen, keine Schmähungen, keine erfundenen Fakten
 - **Hinweis:** kein offizielles Angebot der Borussia Dortmund GmbH & Co. KGaA
 - **Keine erfundenen Fakten:** keine ausgedachten Mitgliederzahlen, Gründungsjahre oder Zitate
 
@@ -47,6 +49,10 @@ Status: **festgelegt am 2026-12-11**, wird bei Bedarf ergänzt.
 
 - **Fanclub-Logo:** immer, als Wasserzeichen unten links
 - **BVB-Logo:** nie (geändert am 2026-12-11)
+
+## Kein Stand, keine Quelle im Bild
+
+Auf Bildern stehen nie Stand-Datum oder Quellenangabe (z. B. „Stand 15.12.2026 · Quelle: OpenLigaDB“). Die Quelle wird nur in der Text-Datei unter `texte/` notiert (festgelegt am 2026-12-15).
 
 ## Ergebnis-Post nach jedem Spiel
 
