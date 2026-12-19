@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vorlage: Spieltag (Story 9:16)</title>
+<!--
+  Vorlage Spieltag-Story, 1080×1920. Gleicher Look wie spieltag-feed.html.
+  In der Mitte bleibt Platz für einen Instagram-Sticker (Countdown, Umfrage, Frage).
+  Oben ~250 px und unten ~300 px frei lassen, dort liegt die Instagram-Bedienung.
+  Felder per URL-Parameter überschreiben:
+    titel, untertitel, nummer, wettbewerb, datum, zeit, heim, gast, ort, stempel (optional, leer = kein Stempel)
+  Beispiel:
+    ./render.sh spieltag-story.html "titel=Samstag.&untertitel=Letztes Spiel 2026.&nummer=14&wettbewerb=Bundesliga · 14. Spieltag&datum=SA 19.12.&zeit=18:30&heim=Leipzig&gast=Dortmund&ort=Red Bull Arena" ../bilder/datei.png 1080 1920
+-->
+<style>
+  @font-face { font-family: Anton; src: url(../../assets/fonts/anton.woff2) format("woff2"); }
+  @font-face { font-family: Inter; src: url(../../assets/fonts/inter-variable.woff2) format("woff2"); font-weight: 100 900; }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+  body {
+    position: relative;
+    background-color: #000;
+    background-image: radial-gradient(circle, #24241f 2.4px, transparent 2.8px);
+    background-size: 15px 15px;
+    color: #f5f5ef;
+    font-family: Inter, sans-serif;
+  }
+
+  .nummer {
+    position: absolute; right: -10px; top: 1090px;
+    font-family: Anton, sans-serif; font-size: 500px; line-height: 0.8;
+    color: transparent; -webkit-text-stroke: 4px #3a3a32;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wettbewerb {
+    position: absolute; left: 64px; top: 270px;
+    font-size: 30px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #ffe500;
+  }
+
+  .titelblock { position: absolute; left: 54px; top: 330px; width: 972px; }
+  h1 {
+    font-family: Anton, sans-serif; font-weight: 400;
+    font-size: 280px; line-height: 0.86; letter-spacing: -0.015em;
+    text-transform: uppercase; color: #ffe500; white-space: nowrap; width: max-content;
+  }
+  .untertitel {
+    font-family: Anton, sans-serif; font-size: 96px; line-height: 1;
+    text-transform: uppercase; color: #f5f5ef; margin: 18px 0 0 8px; white-space: nowrap; width: max-content;
+  }
+  .untertitel:empty { display: none; }
+
+  .band {
+    position: absolute; left: -80px; top: 760px; width: 1240px;
+    background: #ffe500; color: #0b0b0a;
+    transform: rotate(-6deg);
+    padding: 34px 140px 38px;
+    box-shadow: 0 30px 60px -20px rgba(255, 229, 0, 0.35);
+  }
+  .termin {
+    font-family: Anton, sans-serif; font-size: 46px; line-height: 1;
+    font-variant-numeric: tabular-nums; display: flex; gap: 18px;
+  }
+  .paarung {
+    font-family: Anton, sans-serif; font-size: 112px; line-height: 0.95;
+    text-transform: uppercase; margin-top: 14px; white-space: nowrap; width: max-content;
+  }
+  .paarung .vs { font-size: 52px; vertical-align: middle; margin: 0 18px; position: relative; top: -10px; }
+  .ort { font-size: 30px; font-weight: 700; margin-top: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: #3a3500; }
+
+  .stempel {
+    position: absolute; left: 64px; top: 1150px;
+    border: 6px solid #ffe500; color: #ffe500;
+    border-radius: 12px; padding: 14px 24px 12px;
+    font-family: Anton, sans-serif; font-size: 60px; line-height: 1; text-transform: uppercase;
+    transform: rotate(-5deg);
+  }
+  .stempel:empty { display: none; }
+
+  .wasserzeichen {
+    position: absolute; left: 56px; bottom: 320px;
+    width: 124px; height: 124px; border-radius: 50%;
+    opacity: 0.9;
+  }
+  .handle { position: absolute; right: 64px; bottom: 362px; font-size: 28px; font-weight: 700; color: #b4b4a7; }
+</style>
+</head>
+<body>
+  <div class="nummer" data-feld="nummer">14</div>
+
+  <div class="wettbewerb" data-feld="wettbewerb">Bundesliga · 14. Spieltag</div>
+  <div class="titelblock">
+    <h1 data-feld="titel">Samstag.</h1>
+    <div class="untertitel" data-feld="untertitel">Letztes Spiel 2026.</div>
+  </div>
+
+  <div class="band">
+    <div class="termin"><span data-feld="datum">SA 19.12.</span><span>·</span><span data-feld="zeit">18:30</span></div>
+    <div class="paarung"><span data-feld="heim">Leipzig</span><span class="vs">VS</span><span data-feld="gast">Dortmund</span></div>
+    <div class="ort" data-feld="ort">Red Bull Arena</div>
+  </div>
+
+  <div class="stempel" data-feld="stempel"></div>
+
+  <img class="wasserzeichen" src="../../assets/fanclub-logo.jpeg" alt="">
+  <div class="handle">@bottwartalborussen09</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  document.querySelectorAll("[data-feld]").forEach((el) => {
+    const wert = params.get(el.dataset.feld);
+    if (wert !== null) el.textContent = wert;
+  });
+  const einpassen = (el, maxBreite) => {
+    let groesse = parseFloat(getComputedStyle(el).fontSize);
+    while (el.getBoundingClientRect().width > maxBreite && groesse > 20) {
+      groesse -= 4;
+      el.style.fontSize = groesse + "px";
+    }
+  };
+  document.fonts.ready.then(() => {
+    einpassen(document.querySelector("h1"), 972);
+    einpassen(document.querySelector(".untertitel"), 960);
+    einpassen(document.querySelector(".paarung"), 960);
+  });
+</script>
+</body>
+</html>

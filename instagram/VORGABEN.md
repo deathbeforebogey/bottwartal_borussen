@@ -17,6 +17,7 @@ Status: **festgelegt am 2026-12-11**, wird bei Bedarf ergänzt.
 - **Logo:** `assets/fanclub-logo.jpeg`
 - **Ton:** locker, wie man unter Fußballfans redet, per Du, ohne Werbesprache. Jeder Text wird vor dem Posten mit `/humanizer` geprüft
   - Captions „frei von der Leber weg“: so, wie man es einem Kumpel im Fanclub-Chat schreiben würde. Ansprache wie „Leute“, Ausrufe, kleine Seitenhiebe auf uns selbst, Umgangssprache (Pleite, Dreier, läuft) sind erwünscht. Kein Bericht-Stil wie „Nach 13 Spieltagen stehen wir mit 30 Punkten ganz oben“ (festgelegt am 2026-12-15)
+  - Noch lockerer (festgelegt am 2026-12-19): auch die Grafiken dürfen umgangssprachlich sein („Ein Ding noch.“ statt „Heute.“). Sticker-Antworten mit Augenzwinkern, gern eine witzige letzte Option. Ziel: Leute sollen teilen und mitmachen, nicht nur lesen
   - Trotzdem anständig: kein Fluchen, keine Schmähungen, keine erfundenen Fakten
 - **Hinweis:** kein offizielles Angebot der Borussia Dortmund GmbH & Co. KGaA
 - **Keine erfundenen Fakten:** keine ausgedachten Mitgliederzahlen, Gründungsjahre oder Zitate
